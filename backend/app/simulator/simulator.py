@@ -11,7 +11,7 @@ from app.schemas.protocol import (
     PocketEmptyEvent, StateEvent,
 )
 from app.services.batch_rules import validate_pass
-from app.services.device import DeviceTransport
+from app.services.device import DeviceStateView, DeviceTransport
 
 SCENARIOS = {
     "normal", "empty_pocket", "feeler_trip", "no_exit", "extra_exit",
@@ -359,3 +359,23 @@ class SimulatorTransport(DeviceTransport):
 
     def advance(self) -> list[Event]:
         return self.device.advance()
+
+    def poll_events(self) -> list[Event]:
+        return self.advance()
+
+    def set_scenario(self, scenario: str) -> None:
+        self.device.set_scenario(scenario)
+
+    def state_view(self) -> DeviceStateView:
+        d = self.device
+        return DeviceStateView(
+            state=d.state, pocket=d.pocket, homed=d.homed,
+            profile_valid=d.profile_valid, profile_id=d.profile_id,
+            inspected=d.inspected, exits=d.exits, in_flight=d.in_flight,
+            inspected_pockets=list(d.inspected_pockets),
+            exited_pockets=list(d.exited_pockets),
+            final_drain_completed=d.final_drain_completed,
+            unresolved_fault=d.unresolved_fault,
+            protocol_inconsistent=d.protocol_inconsistent,
+            fw="sim-1.0.0",
+        )

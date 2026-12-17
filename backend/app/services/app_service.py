@@ -16,7 +16,7 @@ from app.schemas.protocol import (
     HomeCommand, MachineState, PurgeCommand, ResetFaultCommand,
 )
 from app.services.batch_rules import validate_pass
-from app.services.device import HardwareNotAvailableInPhase1
+from app.services.device import DeviceStateView, DeviceTransport, HardwareNotAvailableInPhase1
 from app.services.ws_hub import WsHub
 from app.simulator.simulator import SCENARIOS, SimulatorTransport
 
@@ -49,7 +49,7 @@ class PackPilotService:
     def __init__(self, db_path: Path | None = None, sim_delay_ms: int | None = None) -> None:
         self.engine, self.Session = init_db(db_path or settings.db_path)
         self.hub = WsHub()
-        self.transport: SimulatorTransport | None = None
+        self.transport: DeviceTransport | None = None
         self.session_id = ""
         self.scenario = "normal"
         self._host_seq = 0
@@ -68,20 +68,27 @@ class PackPilotService:
         return bool(self.transport and self.transport.connected)
 
     @property
+    def source(self) -> str:
+        return self.transport.source if self.transport else "simulator"
+
+    def _view(self) -> DeviceStateView:
+        return self.transport.state_view() if self.transport else DeviceStateView()
+
+    @property
     def device_state(self) -> str:
-        return self.transport.device.state.value if self.transport else "DISCONNECTED"
+        return self._view().state.value if self.transport else "DISCONNECTED"
 
     def snapshot(self) -> dict:
-        d = self.transport.device if self.transport else None
+        d = self._view()
         active = None
         with self.Session() as s:
             b = s.scalar(select(Batch).where(Batch.result.in_(["RUNNING", "GATE_CLOSE_REQUIRED", "DRAINING", "PAUSED", "CREATED", "FAULT"])).order_by(Batch.id.desc()))
             active = batch_dict(b) if b else None
-        return {"type": "snapshot", "source": "simulator", "connected": self.connected,
+        return {"type": "snapshot", "source": self.source, "connected": self.connected,
                 "state": self.device_state, "scenario": self.scenario,
-                "pocket": d.pocket if d else None, "homed": d.homed if d else False,
-                "inspected": d.inspected if d else 0, "exits": d.exits if d else 0,
-                "in_flight": d.in_flight if d else 0, "batch": active,
+                "pocket": d.pocket if self.transport else None, "homed": d.homed if self.transport else False,
+                "inspected": d.inspected if self.transport else 0, "exits": d.exits if self.transport else 0,
+                "in_flight": d.in_flight if self.transport else 0, "batch": active,
                 "protocol_warnings": self.protocol_warnings[-10:]}
 
     async def _broadcast_state(self) -> None:
@@ -99,7 +106,7 @@ class PackPilotService:
                     continue
                 self._seen_device_seqs.add(ev.seq)
                 s.add(DeviceEvent(session_id=self.session_id or "no-session", device_seq=ev.seq,
-                                  event_type=ev.type, device_time_ms=ev.t, source="simulator",
+                                  event_type=ev.type, device_time_ms=ev.t, source=self.source,
                                   payload_json=ev.model_dump_json()))
                 # resolve batch
                 ev_batch = getattr(ev, "batch", None)
@@ -119,8 +126,8 @@ class PackPilotService:
                 if ev.type in ("HOME_TIMEOUT",):
                     s.add(FaultEvent(batch_id=None, device_seq=ev.seq, code="HOME_TIMEOUT", evidence_json="{}"))
                 if b is not None:
-                    d = self.transport.device if self.transport else None
-                    if d is not None:
+                    d = self._view()
+                    if self.transport is not None:
                         b.inspected_count, b.exit_count, b.in_flight = d.inspected, d.exits, d.in_flight
                     if ev.type == "GATE_CLOSE_REQUIRED":
                         b.result = "GATE_CLOSE_REQUIRED"
@@ -148,7 +155,7 @@ class PackPilotService:
             s.commit()
 
     def _validate_current(self, b: Batch):
-        d = self.transport.device  # type: ignore[union-attr]
+        d = self._view()
         return validate_pass(
             homed=d.homed, profile_valid=d.profile_valid, target=b.target,
             inspected=d.inspected, exits=d.exits,
@@ -196,7 +203,7 @@ class PackPilotService:
 
     async def _broadcast_events(self, events: list[Event]) -> None:
         for ev in events:
-            await self.hub.broadcast({"type": "event", "source": "simulator",
+            await self.hub.broadcast({"type": "event", "source": self.source,
                                       "event_type": ev.type, "payload": json.loads(ev.model_dump_json())})
 
     async def home(self):
@@ -241,7 +248,7 @@ class PackPilotService:
     async def _drive(self, batch_id: int) -> None:
         try:
             while self.transport and self.transport.connected:
-                events = self.transport.advance()
+                events = self.transport.poll_events()
                 if events:
                     self._process_events(events, batch_id=batch_id)
                     await self._broadcast_events(events)
@@ -281,7 +288,7 @@ class PackPilotService:
             lot = b.lot_number
         if not self.transport:
             raise RuntimeError("not_connected")
-        self.transport.device.set_scenario(self.scenario)  # device scenario chosen at connect
+        self.transport.set_scenario(self.scenario)  # device scenario chosen at connect
         ack, _ = await self._send(GateOpenConfirmCommand(seq=self._seq(), batch=lot), batch_id=batch_id)
         if not ack.ok:
             raise RuntimeError(ack.err or "gate_open_rejected")
