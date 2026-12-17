@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Batch, BatchEvents } from '../../types/api'
 import { api } from '../../services/api'
 import { StatusBadge } from '../../components/StatusBadge'
@@ -9,6 +9,8 @@ export function RecentBatches({ batches }: { batches: Batch[] }) {
   const [sourceFilter, setSourceFilter] = useState('')
   const [executionFilter, setExecutionFilter] = useState('')
   const [qualityFilter, setQualityFilter] = useState('')
+  const [analytics, setAnalytics] = useState<Record<string, unknown> | null>(null)
+  useEffect(() => { void api.analytics().then(setAnalytics).catch(() => setAnalytics(null)) }, [])
   const shown = batches.filter((b) => (!sourceFilter || b.source === sourceFilter)
     && (!executionFilter || (b.execution_status ?? '') === executionFilter)
     && (!qualityFilter || (b.quality_status ?? '') === qualityFilter))
@@ -20,6 +22,14 @@ export function RecentBatches({ batches }: { batches: Batch[] }) {
   return (
     <div>
       <h1 className="text-2xl font-bold">Recent Batches</h1>
+      {analytics && (
+        <p className="mt-2 rounded bg-white p-3 text-sm shadow-sm" aria-label="Analytics summary">
+          Analytics (persisted records only): inspected {String(analytics.inspected)} · exits {String(analytics.exits)} ·
+          PASS {String(analytics.pass_count)} · REJECT {String(analytics.reject_count)} ·
+          yield {(Number(analytics.yield) * 100).toFixed(1)}% · reject rate {(Number(analytics.reject_rate) * 100).toFixed(1)}% ·
+          faults {String(analytics.fault_count)} · reject reasons {JSON.stringify(analytics.reject_reasons)}
+        </p>
+      )}
       {error && <p role="alert" className="mt-2 text-red-700">{error}</p>}
       <div className="mt-3 flex flex-wrap gap-2 text-sm" aria-label="Batch filters">
         <select aria-label="Source filter" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className="rounded border px-2 py-1"><option value="">All sources</option><option value="simulator">SIMULATOR</option><option value="hardware">HARDWARE</option></select>
@@ -55,6 +65,21 @@ export function RecentBatches({ batches }: { batches: Batch[] }) {
           <div className="flex items-center justify-between">
             <h2 className="font-bold">{detail.batch.lot_number} — timeline ({detail.batch.source.toUpperCase()})</h2>
             <button type="button" onClick={() => setDetail(null)} className="rounded bg-slate-700 px-3 py-1 text-white">Close</button>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2 text-sm">
+            {(['batch', 'items', 'faults'] as const).map((kind) => (
+              <button key={kind} type="button" className="rounded bg-slate-200 px-3 py-1 font-semibold"
+                onClick={() => void (async () => {
+                  const text = await api.exportText(detail.batch.id, kind)
+                  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }))
+                  const a = document.createElement('a'); a.href = url; a.download = `${kind}.csv`; a.click(); URL.revokeObjectURL(url)
+                })()}>CSV {kind}</button>
+            ))}
+            <button type="button" className="rounded bg-teal-700 px-3 py-1 font-semibold text-white"
+              onClick={() => void (async () => {
+                const text = await api.certificate(detail.batch.id)
+                const w = window.open('', '_blank'); if (w) { w.document.write(text); w.document.close() }
+              })()}>Printable certificate</button>
           </div>
           <ul className="mt-3 space-y-1 text-sm">
             {detail.device_events.map((e) => <li key={e.id}>{e.device_seq}. {e.event_type}</li>)}

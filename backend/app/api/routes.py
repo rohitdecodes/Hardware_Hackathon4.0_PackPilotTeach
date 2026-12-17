@@ -232,6 +232,44 @@ def get_batch(req: Request, batch_id: int):
         raise err(e) from e
 
 
+@router.get("/analytics")
+def analytics(req: Request):
+    return svc(req).analytics()
+
+
+@router.get("/batches/{batch_id}/export")
+def batch_export(req: Request, batch_id: int, kind: str = "batch"):
+    from fastapi.responses import PlainTextResponse
+
+    from app.services.reports import batch_csv, fault_csv, item_csv
+
+    try:
+        data = svc(req).export_data(batch_id)
+    except Exception as e:
+        raise err(e) from e
+    if kind == "items":
+        text, name = item_csv(data["cycles"]), "items.csv"
+    elif kind == "faults":
+        text, name = fault_csv(data["faults"]), "faults.csv"
+    else:
+        text, name = batch_csv([data["batch"]]), "batch.csv"
+    return PlainTextResponse(text, media_type="text/csv",
+                             headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/batches/{batch_id}/certificate")
+def batch_certificate(req: Request, batch_id: int):
+    from fastapi.responses import HTMLResponse
+
+    from app.services.reports import certificate_html
+
+    try:
+        data = svc(req).export_data(batch_id)
+    except Exception as e:
+        raise err(e) from e
+    return HTMLResponse(certificate_html(data["batch"], data["cycles"], data["faults"]))
+
+
 @router.get("/batches/{batch_id}/events")
 def batch_events(req: Request, batch_id: int):
     try:

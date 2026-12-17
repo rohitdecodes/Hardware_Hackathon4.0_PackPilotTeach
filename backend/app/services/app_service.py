@@ -654,6 +654,29 @@ class PackPilotService:
                                    "payload": json.loads(e.payload_json or "{}")} for e in devices],
             }
 
+    def export_data(self, batch_id: int) -> dict:
+        data = self.batch_events(batch_id)
+        return {"batch": data["batch"], "cycles": data.get("item_cycles", []), "faults": data["fault_events"]}
+
+    def analytics(self) -> dict:
+        from app.services.reports import compute_analytics
+
+        with self.Session() as s:
+            batches = [batch_dict(b) for b in s.scalars(select(Batch).order_by(Batch.id)).all()]
+            cycles = [{"item_seq": c.item_seq, "pocket": c.pocket, "classification": c.classification,
+                       "classification_reason": c.classification_reason, "route": c.route,
+                       "servo_state": c.servo_state, "exit_detected": c.exit_detected,
+                       "destination_confirmed": c.destination_confirmed, "pulse_ms": c.pulse_ms, "dt_ms": c.dt_ms}
+                      for c in s.scalars(select(ItemCycle).order_by(ItemCycle.id)).all()]
+            faults = [{"id": f.id, "code": f.code, "pocket": f.pocket, "device_seq": f.device_seq,
+                       "raised_at": f.raised_at.isoformat()} for f in s.scalars(select(FaultEvent).order_by(FaultEvent.id)).all()]
+        by_source: dict[str, int] = {}
+        for b in batches:
+            by_source[b["source"]] = by_source.get(b["source"], 0) + 1
+        result = compute_analytics(batches, cycles, faults)
+        result["batches_by_source"] = by_source
+        return result
+
     def summary(self) -> dict:
         with self.Session() as s:
             total = s.scalar(select(func.count(Batch.id))) or 0

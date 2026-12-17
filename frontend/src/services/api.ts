@@ -50,4 +50,15 @@ export const api = {
   gateClosed: (id: number) => post<Batch>(`/api/batches/${id}/gate-closed-confirm`),
   stop: (id: number) => post<Batch>(`/api/batches/${id}/stop`),
   batchEvents: (id: number) => req<BatchEvents>(`/api/batches/${id}/events`),
+  analytics: () => req<Record<string, unknown>>('/api/analytics'),
+  exportText: async (id: number, kind: string) => {
+    const res = await fetch(`${BASE}/api/batches/${id}/export?kind=${kind}`)
+    if (!res.ok) throw new Error(res.statusText)
+    return res.text()
+  },
+  certificate: async (id: number) => {
+    const res = await fetch(`${BASE}/api/batches/${id}/certificate`)
+    if (!res.ok) throw new Error(res.statusText)
+    return res.text()
+  },
 }
