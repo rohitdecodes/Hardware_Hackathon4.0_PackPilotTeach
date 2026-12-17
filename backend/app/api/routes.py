@@ -211,8 +211,12 @@ async def resume_batch(req: Request, batch_id: int):
 
 
 @router.get("/batches")
-def list_batches(req: Request, limit: int = 20, offset: int = 0):
-    return svc(req).list_batches(limit=limit, offset=offset)
+def list_batches(req: Request, limit: int = 20, offset: int = 0, source: str | None = None,
+                 execution_status: str | None = None, quality_status: str | None = None,
+                 product_id: int | None = None, sku: str | None = None):
+    return svc(req).list_batches(limit=limit, offset=offset, source=source,
+                                 execution_status=execution_status, quality_status=quality_status,
+                                 product_id=product_id, sku=sku)
 
 
 @router.get("/batches/summary")

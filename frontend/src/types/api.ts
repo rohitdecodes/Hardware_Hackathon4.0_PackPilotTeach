@@ -37,7 +37,8 @@ export interface SerialPortInfo {
 
 export interface BatchEvents {
   batch: Batch
-  item_events: { id: number; device_seq: number; pocket: number | null; event_type: string; pulse_ms: number | null; received_at: string }[]
+  item_cycles?: { item_seq: number; pocket: number; classification: string | null; classification_reason: string | null; route: string | null; servo_state: string | null; exit_detected: boolean; destination_confirmed: boolean; pulse_ms: number | null; dt_ms: number | null }[]
+  item_events: { id: number; device_seq: number; pocket: number | null; item_seq?: number | null; event_type: string; pulse_ms: number | null; received_at: string }[]
   fault_events: { id: number; code: string; pocket: number | null; device_seq: number | null; raised_at: string }[]
   device_events: { id: number; device_seq: number; event_type: string; payload: Record<string, unknown> }[]
 }

@@ -610,10 +610,22 @@ class PackPilotService:
                 raise LookupError("batch_not_found")
             return batch_dict(b)
 
-    def list_batches(self, limit: int = 20, offset: int = 0) -> dict:
+    def list_batches(self, limit: int = 20, offset: int = 0, source: str | None = None,
+                     execution_status: str | None = None, quality_status: str | None = None,
+                     product_id: int | None = None, sku: str | None = None) -> dict:
         with self.Session() as s:
-            total = s.scalar(select(func.count(Batch.id))) or 0
-            rows = s.scalars(select(Batch).order_by(Batch.id.desc()).limit(limit).offset(offset)).all()
+            q = select(Batch)
+            cq = select(func.count(Batch.id))
+            if sku:
+                q = q.join(Product, Product.id == Batch.product_id).where(Product.sku == sku)
+                cq = cq.join(Product, Product.id == Batch.product_id).where(Product.sku == sku)
+            for col, val in ((Batch.source, source), (Batch.execution_status, execution_status),
+                             (Batch.quality_status, quality_status), (Batch.product_id, product_id)):
+                if val is not None:
+                    q = q.where(col == val)
+                    cq = cq.where(col == val)
+            total = s.scalar(cq) or 0
+            rows = s.scalars(q.order_by(Batch.id.desc()).limit(limit).offset(offset)).all()
             return {"items": [batch_dict(b) for b in rows], "total": total}
 
     def batch_events(self, batch_id: int) -> dict:
