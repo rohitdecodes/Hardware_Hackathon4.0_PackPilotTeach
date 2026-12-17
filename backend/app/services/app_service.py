@@ -1,0 +1,412 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+from sqlalchemy import func, select
+
+from app.core.config import settings
+from app.db.database import init_db
+from app.db.models import Batch, DeviceEvent, FaultEvent, ItemEvent, Product
+from app.schemas.protocol import (
+    BatchStartCommand, Event, GateClosedConfirmCommand, GateOpenConfirmCommand,
+    HomeCommand, MachineState, PurgeCommand, ResetFaultCommand,
+)
+from app.services.batch_rules import validate_pass
+from app.services.device import HardwareNotAvailableInPhase1
+from app.services.ws_hub import WsHub
+from app.simulator.simulator import SCENARIOS, SimulatorTransport
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def product_dict(p: Product) -> dict:
+    return {"id": p.id, "name": p.name, "sku": p.sku, "ring_id": p.ring_id,
+            "profile_version": p.profile_version, "profile": json.loads(p.profile_json or "{}"),
+            "calibration_status": p.calibration_status, "active": p.active}
+
+
+def batch_dict(b: Batch) -> dict:
+    return {"id": b.id, "lot_number": b.lot_number, "product_id": b.product_id,
+            "profile_version": b.profile_version, "target": b.target,
+            "inspected_count": b.inspected_count, "exit_count": b.exit_count,
+            "in_flight": b.in_flight, "result": b.result, "reject_reason": b.reject_reason,
+            "source": b.source, "scenario": b.scenario,
+            "started_at": b.started_at.isoformat() if b.started_at else None,
+            "ended_at": b.ended_at.isoformat() if b.ended_at else None,
+            "duration_ms": b.duration_ms,
+            "gate_open_confirmed_at": b.gate_open_confirmed_at.isoformat() if b.gate_open_confirmed_at else None,
+            "gate_closed_confirmed_at": b.gate_closed_confirmed_at.isoformat() if b.gate_closed_confirmed_at else None,
+            "final_drain_completed": b.final_drain_completed}
+
+
+class PackPilotService:
+    def __init__(self, db_path: Path | None = None, sim_delay_ms: int | None = None) -> None:
+        self.engine, self.Session = init_db(db_path or settings.db_path)
+        self.hub = WsHub()
+        self.transport: SimulatorTransport | None = None
+        self.session_id = ""
+        self.scenario = "normal"
+        self._host_seq = 0
+        self._driver: asyncio.Task | None = None
+        self.sim_delay_ms = settings.sim_delay_ms if sim_delay_ms is None else sim_delay_ms
+        self.protocol_warnings: list[str] = []
+        self._seen_device_seqs: set[int] = set()
+
+    # -- helpers --
+    def _seq(self) -> int:
+        self._host_seq += 1
+        return self._host_seq
+
+    @property
+    def connected(self) -> bool:
+        return bool(self.transport and self.transport.connected)
+
+    @property
+    def device_state(self) -> str:
+        return self.transport.device.state.value if self.transport else "DISCONNECTED"
+
+    def snapshot(self) -> dict:
+        d = self.transport.device if self.transport else None
+        active = None
+        with self.Session() as s:
+            b = s.scalar(select(Batch).where(Batch.result.in_(["RUNNING", "GATE_CLOSE_REQUIRED", "DRAINING", "PAUSED", "CREATED", "FAULT"])).order_by(Batch.id.desc()))
+            active = batch_dict(b) if b else None
+        return {"type": "snapshot", "source": "simulator", "connected": self.connected,
+                "state": self.device_state, "scenario": self.scenario,
+                "pocket": d.pocket if d else None, "homed": d.homed if d else False,
+                "inspected": d.inspected if d else 0, "exits": d.exits if d else 0,
+                "in_flight": d.in_flight if d else 0, "batch": active,
+                "protocol_warnings": self.protocol_warnings[-10:]}
+
+    async def _broadcast_state(self) -> None:
+        await self.hub.broadcast(self.snapshot())
+
+    # -- event persistence / processing --
+    def _process_events(self, events: list[Event], batch_id: int | None = None) -> None:
+        if not events:
+            return
+        with self.Session() as s:
+            for ev in events:
+                # duplicate device seq within session must not double-count
+                if ev.seq in self._seen_device_seqs:
+                    self.protocol_warnings.append(f"duplicate device seq {ev.seq} ignored")
+                    continue
+                self._seen_device_seqs.add(ev.seq)
+                s.add(DeviceEvent(session_id=self.session_id or "no-session", device_seq=ev.seq,
+                                  event_type=ev.type, device_time_ms=ev.t, source="simulator",
+                                  payload_json=ev.model_dump_json()))
+                # resolve batch
+                ev_batch = getattr(ev, "batch", None)
+                b: Batch | None = None
+                if batch_id is not None:
+                    b = s.get(Batch, batch_id)
+                if b is None and ev_batch:
+                    b = s.scalar(select(Batch).where(Batch.lot_number == ev_batch))
+                if ev.type in ("INSPECT_PRESENT", "EXIT_CONFIRMED", "POCKET_EMPTY", "FEELER_TRIP", "NO_EXIT_TIMEOUT", "EXTRA_EXIT"):
+                    if b is not None:
+                        s.add(ItemEvent(batch_id=b.id, device_seq=ev.seq, pocket=getattr(ev, "pocket", None),
+                                        event_type=ev.type, pulse_ms=getattr(ev, "pulse_ms", None),
+                                        flags_json=ev.model_dump_json()))
+                if ev.type == "FAULT":
+                    s.add(FaultEvent(batch_id=b.id if b else None, device_seq=ev.seq, code=ev.code,  # type: ignore[attr-defined]
+                                     pocket=getattr(ev, "pocket", None), evidence_json=json.dumps(getattr(ev, "evidence", {}))))
+                if ev.type in ("HOME_TIMEOUT",):
+                    s.add(FaultEvent(batch_id=None, device_seq=ev.seq, code="HOME_TIMEOUT", evidence_json="{}"))
+                if b is not None:
+                    d = self.transport.device if self.transport else None
+                    if d is not None:
+                        b.inspected_count, b.exit_count, b.in_flight = d.inspected, d.exits, d.in_flight
+                    if ev.type == "GATE_CLOSE_REQUIRED":
+                        b.result = "GATE_CLOSE_REQUIRED"
+                    elif ev.type == "DRAIN_FINAL_ITEM":
+                        b.result = "DRAINING"
+                    elif ev.type == "BATCH_PASS":
+                        check = self._validate_current(b)
+                        if check.ok:
+                            b.result = "PASS"
+                        else:
+                            b.result = "INCONSISTENT"
+                            b.reject_reason = ",".join(check.reasons)
+                        b.ended_at = _now()
+                        b.duration_ms = ev.duration_ms  # type: ignore[attr-defined]
+                        b.final_drain_completed = bool(d and d.final_drain_completed)
+                    elif ev.type == "BATCH_REJECT":
+                        b.result = "REJECT"
+                        b.reject_reason = ev.reason  # type: ignore[attr-defined]
+                        b.ended_at = _now()
+                        b.duration_ms = ev.duration_ms  # type: ignore[attr-defined]
+                    elif ev.type == "FAULT":
+                        if b.result not in ("PASS", "REJECT"):
+                            b.result = "FAULT" if self.device_state == "FAULT" else "PAUSED"
+                            b.reject_reason = ev.code  # type: ignore[attr-defined]
+            s.commit()
+
+    def _validate_current(self, b: Batch):
+        d = self.transport.device  # type: ignore[union-attr]
+        return validate_pass(
+            homed=d.homed, profile_valid=d.profile_valid, target=b.target,
+            inspected=d.inspected, exits=d.exits,
+            inspected_pockets=d.inspected_pockets, exited_pockets=d.exited_pockets,
+            gate_open_confirmed=b.gate_open_confirmed_at is not None,
+            gate_closed_confirmed=b.gate_closed_confirmed_at is not None,
+            final_drain_completed=d.final_drain_completed, in_flight=d.in_flight,
+            unresolved_fault=d.unresolved_fault, protocol_inconsistent=d.protocol_inconsistent,
+        )
+
+    # -- device operations --
+    async def connect(self, mode: str, scenario: str) -> dict:
+        if mode != "simulator":
+            raise HardwareNotAvailableInPhase1("Hardware mode is not implemented in Phase 1")
+        if scenario not in SCENARIOS:
+            raise ValueError(f"unknown scenario: {scenario}")
+        if self.connected:
+            return self.snapshot()
+        self.scenario = scenario
+        self.session_id = uuid.uuid4().hex[:12]
+        self._seen_device_seqs = set()
+        self.transport = SimulatorTransport(scenario=scenario)
+        events = await self.transport.connect()
+        self._process_events(events)
+        await self._broadcast_state()
+        return self.snapshot()
+
+    async def disconnect(self) -> dict:
+        await self._stop_driver()
+        if self.transport:
+            await self.transport.disconnect()
+        self.transport = None
+        await self._broadcast_state()
+        return self.snapshot()
+
+    async def _send(self, cmd, batch_id: int | None = None):
+        if not self.transport:
+            raise RuntimeError("not_connected")
+        ack, events = await self.transport.send(cmd)
+        if ack.ok:
+            self._process_events(events, batch_id=batch_id)
+            await self._broadcast_events(events)
+            await self._broadcast_state()
+        return ack, events
+
+    async def _broadcast_events(self, events: list[Event]) -> None:
+        for ev in events:
+            await self.hub.broadcast({"type": "event", "source": "simulator",
+                                      "event_type": ev.type, "payload": json.loads(ev.model_dump_json())})
+
+    async def home(self):
+        ack, _ = await self._send(HomeCommand(seq=self._seq()))
+        if not ack.ok:
+            raise RuntimeError(ack.err or "home_rejected")
+        return self.snapshot()
+
+    async def reset(self):
+        ack, _ = await self._send(ResetFaultCommand(seq=self._seq()))
+        if not ack.ok:
+            raise RuntimeError(ack.err or "reset_rejected")
+        with self.Session() as s:
+            b = s.scalar(select(Batch).where(Batch.result.in_(["FAULT", "PAUSED"])).order_by(Batch.id.desc()))
+            if b:
+                b.result = "ABORTED"
+                s.commit()
+        await self._broadcast_state()
+        return self.snapshot()
+
+    async def purge(self):
+        # gate-closed for purge first if device state allows (operator confirm in UI flow)
+        ack, _ = await self._send(GateClosedConfirmCommand(seq=self._seq(), batch="PURGE"))
+        ack, _ = await self._send(PurgeCommand(seq=self._seq()))
+        if not ack.ok:
+            raise RuntimeError(ack.err or "purge_rejected")
+        return self.snapshot()
+
+    # -- driver --
+    async def _stop_driver(self) -> None:
+        if self._driver and not self._driver.done():
+            self._driver.cancel()
+            try:
+                await self._driver
+            except asyncio.CancelledError:
+                pass
+        self._driver = None
+
+    def _start_driver(self, batch_id: int) -> None:
+        self._driver = asyncio.create_task(self._drive(batch_id))
+
+    async def _drive(self, batch_id: int) -> None:
+        try:
+            while self.transport and self.transport.connected:
+                events = self.transport.advance()
+                if events:
+                    self._process_events(events, batch_id=batch_id)
+                    await self._broadcast_events(events)
+                    await self._broadcast_state()
+                state = self.device_state
+                if state in ("GATE_CLOSE_REQUIRED", "BATCH_COMPLETE", "FAULT", "PAUSED"):
+                    break
+                await asyncio.sleep(max(self.sim_delay_ms, 1) / 1000)
+        except asyncio.CancelledError:
+            raise
+
+    # -- batches --
+    def create_batch(self, product_id: int, target: int, lot_number: str | None, gate_open_confirmed: bool, scenario: str) -> Batch:
+        if scenario not in SCENARIOS:
+            raise ValueError(f"unknown scenario: {scenario}")
+        with self.Session() as s:
+            p = s.get(Product, product_id)
+            if p is None:
+                raise LookupError("product_not_found")
+            if not p.active:
+                raise ValueError("product_inactive")
+            lot = lot_number or f"SIM-{uuid.uuid4().hex[:6].upper()}"
+            b = Batch(lot_number=lot, product_id=p.id, profile_version=p.profile_version, target=target,
+                      source="simulator", scenario=scenario, result="CREATED")
+            if gate_open_confirmed:
+                b.gate_open_confirmed_at = _now()
+            s.add(b)
+            s.commit()
+            s.refresh(b)
+            return b
+
+    async def gate_open_confirm(self, batch_id: int) -> dict:
+        with self.Session() as s:
+            b = s.get(Batch, batch_id)
+            if b is None:
+                raise LookupError("batch_not_found")
+            lot = b.lot_number
+        if not self.transport:
+            raise RuntimeError("not_connected")
+        self.transport.device.set_scenario(self.scenario)  # device scenario chosen at connect
+        ack, _ = await self._send(GateOpenConfirmCommand(seq=self._seq(), batch=lot), batch_id=batch_id)
+        if not ack.ok:
+            raise RuntimeError(ack.err or "gate_open_rejected")
+        with self.Session() as s:
+            b = s.get(Batch, batch_id)
+            b.gate_open_confirmed_at = _now()  # type: ignore[union-attr]
+            s.commit()
+        await self._broadcast_state()
+        return self.get_batch(batch_id)
+
+    async def begin_batch(self, batch_id: int) -> dict:
+        with self.Session() as s:
+            b = s.get(Batch, batch_id)
+            if b is None:
+                raise LookupError("batch_not_found")
+            if b.gate_open_confirmed_at is None:
+                raise RuntimeError("gate_open_not_confirmed")
+            lot, target, pid = b.lot_number, b.target, b.product_id
+            b.result = "RUNNING"
+            b.started_at = _now()
+            s.commit()
+        ack, _ = await self._send(BatchStartCommand(seq=self._seq(), batch=lot, target=target, profile_id=pid), batch_id=batch_id)
+        if not ack.ok:
+            with self.Session() as s:
+                b = s.get(Batch, batch_id)
+                b.result = "CREATED"  # type: ignore[union-attr]
+                s.commit()
+            raise RuntimeError(ack.err or "batch_start_rejected")
+        self._start_driver(batch_id)
+        await self._broadcast_state()
+        return self.get_batch(batch_id)
+
+    async def gate_closed_confirm(self, batch_id: int) -> dict:
+        with self.Session() as s:
+            b = s.get(Batch, batch_id)
+            if b is None:
+                raise LookupError("batch_not_found")
+            lot = b.lot_number
+        ack, _ = await self._send(GateClosedConfirmCommand(seq=self._seq(), batch=lot), batch_id=batch_id)
+        if not ack.ok:
+            raise RuntimeError(ack.err or "gate_closed_rejected")
+        with self.Session() as s:
+            b = s.get(Batch, batch_id)
+            b.gate_closed_confirmed_at = _now()  # type: ignore[union-attr]
+            b.result = "DRAINING"
+            s.commit()
+        self._start_driver(batch_id)
+        await self._broadcast_state()
+        return self.get_batch(batch_id)
+
+    async def stop_batch(self, batch_id: int) -> dict:
+        await self._stop_driver()
+        with self.Session() as s:
+            b = s.get(Batch, batch_id)
+            if b is None:
+                raise LookupError("batch_not_found")
+            b.result = "ABORTED"
+            b.ended_at = _now()
+            s.commit()
+        await self._broadcast_state()
+        return self.get_batch(batch_id)
+
+    async def resume_batch(self, batch_id: int) -> dict:
+        with self.Session() as s:
+            b = s.get(Batch, batch_id)
+            if b is None:
+                raise LookupError("batch_not_found")
+            if b.result not in ("PAUSED",):
+                raise RuntimeError("not_resumable")
+        # No auto-resume: this is the explicit operator action endpoint.
+        # Simulator RESUME only succeeds when no unresolved fault.
+        from app.schemas.protocol import ResumeCommand
+        ack, _ = await self._send(ResumeCommand(seq=self._seq(), batch=self.get_batch(batch_id)["lot_number"]), batch_id=batch_id)
+        if not ack.ok:
+            raise RuntimeError(ack.err or "not_resumable")
+        with self.Session() as s:
+            b = s.get(Batch, batch_id)
+            b.result = "RUNNING"  # type: ignore[union-attr]
+            s.commit()
+        self._start_driver(batch_id)
+        return self.get_batch(batch_id)
+
+    # -- queries --
+    def list_products(self) -> list[dict]:
+        with self.Session() as s:
+            return [product_dict(p) for p in s.scalars(select(Product).order_by(Product.id)).all()]
+
+    def get_batch(self, batch_id: int) -> dict:
+        with self.Session() as s:
+            b = s.get(Batch, batch_id)
+            if b is None:
+                raise LookupError("batch_not_found")
+            return batch_dict(b)
+
+    def list_batches(self, limit: int = 20, offset: int = 0) -> dict:
+        with self.Session() as s:
+            total = s.scalar(select(func.count(Batch.id))) or 0
+            rows = s.scalars(select(Batch).order_by(Batch.id.desc()).limit(limit).offset(offset)).all()
+            return {"items": [batch_dict(b) for b in rows], "total": total}
+
+    def batch_events(self, batch_id: int) -> dict:
+        with self.Session() as s:
+            b = s.get(Batch, batch_id)
+            if b is None:
+                raise LookupError("batch_not_found")
+            lot = b.lot_number
+            items = s.scalars(select(ItemEvent).where(ItemEvent.batch_id == batch_id).order_by(ItemEvent.id)).all()
+            faults = s.scalars(select(FaultEvent).where(FaultEvent.batch_id == batch_id).order_by(FaultEvent.id)).all()
+            devices = [e for e in s.scalars(select(DeviceEvent).order_by(DeviceEvent.id)).all()
+                       if json.loads(e.payload_json or "{}").get("batch") == lot]
+            return {
+                "batch": batch_dict(b),
+                "item_events": [{"id": e.id, "device_seq": e.device_seq, "pocket": e.pocket, "event_type": e.event_type,
+                                 "pulse_ms": e.pulse_ms, "received_at": e.received_at.isoformat()} for e in items],
+                "fault_events": [{"id": f.id, "code": f.code, "pocket": f.pocket, "device_seq": f.device_seq,
+                                  "raised_at": f.raised_at.isoformat()} for f in faults],
+                "device_events": [{"id": e.id, "device_seq": e.device_seq, "event_type": e.event_type,
+                                   "payload": json.loads(e.payload_json or "{}")} for e in devices],
+            }
+
+    def summary(self) -> dict:
+        with self.Session() as s:
+            total = s.scalar(select(func.count(Batch.id))) or 0
+            passed = s.scalar(select(func.count(Batch.id)).where(Batch.result == "PASS")) or 0
+            rejected = s.scalar(select(func.count(Batch.id)).where(Batch.result.in_(["REJECT", "INCONSISTENT", "FAULT"]))) or 0
+            last = s.scalar(select(Batch).order_by(Batch.id.desc()))
+            return {"total": total, "pass": passed, "reject": rejected,
+                    "last_batch": batch_dict(last) if last else None}
