@@ -34,6 +34,9 @@ class Batch(Base):
     lot_number: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), nullable=False)
     profile_version: Mapped[int] = mapped_column(Integer, default=1)
+    # Immutable snapshot of the exact profile applied to this batch (Phase 2).
+    profile_snapshot: Mapped[str] = mapped_column(Text, default="{}")
+    profile_hash: Mapped[str | None] = mapped_column(String, nullable=True)
     target: Mapped[int] = mapped_column(Integer, nullable=False)
     inspected_count: Mapped[int] = mapped_column(Integer, default=0)
     exit_count: Mapped[int] = mapped_column(Integer, default=0)

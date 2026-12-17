@@ -31,9 +31,22 @@ def product_dict(p: Product) -> dict:
             "calibration_status": p.calibration_status, "active": p.active}
 
 
+def profile_snapshot(p: Product) -> tuple[str, str]:
+    """Canonical immutable snapshot + sha256 hash of a product profile."""
+    import hashlib
+
+    snap = {"product_id": p.id, "name": p.name, "sku": p.sku, "ring_id": p.ring_id,
+            "profile_version": p.profile_version, "calibration_status": p.calibration_status,
+            "profile": json.loads(p.profile_json or "{}")}
+    canonical = json.dumps(snap, sort_keys=True, separators=(",", ":"))
+    return canonical, hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def batch_dict(b: Batch) -> dict:
     return {"id": b.id, "lot_number": b.lot_number, "product_id": b.product_id,
-            "profile_version": b.profile_version, "target": b.target,
+            "profile_version": b.profile_version,
+            "profile_snapshot": json.loads(b.profile_snapshot or "{}"),
+            "profile_hash": b.profile_hash, "target": b.target,
             "inspected_count": b.inspected_count, "exit_count": b.exit_count,
             "in_flight": b.in_flight, "result": b.result, "reject_reason": b.reject_reason,
             "source": b.source, "scenario": b.scenario,
@@ -271,7 +284,9 @@ class PackPilotService:
             if not p.active:
                 raise ValueError("product_inactive")
             lot = lot_number or f"SIM-{uuid.uuid4().hex[:6].upper()}"
-            b = Batch(lot_number=lot, product_id=p.id, profile_version=p.profile_version, target=target,
+            snap, snap_hash = profile_snapshot(p)
+            b = Batch(lot_number=lot, product_id=p.id, profile_version=p.profile_version,
+                      profile_snapshot=snap, profile_hash=snap_hash, target=target,
                       source="simulator", scenario=scenario, result="CREATED")
             if gate_open_confirmed:
                 b.gate_open_confirmed_at = _now()

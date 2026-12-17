@@ -87,6 +87,10 @@ def products(req: Request):
 def create_product(req: Request, body: ProductCreate):
     s = svc(req)
     with s.Session() as db:
+        from sqlalchemy import select
+
+        if db.scalar(select(Product).where(Product.sku == body.sku)) is not None:
+            raise HTTPException(409, "sku_already_exists")
         p = Product(name=body.name, sku=body.sku, ring_id=body.ring_id, profile_version=1,
                     profile_json=json.dumps(body.profile), calibration_status="SIMULATION_ONLY", active=True)
         db.add(p)
