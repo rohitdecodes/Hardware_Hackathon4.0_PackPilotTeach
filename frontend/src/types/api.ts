@@ -44,4 +44,7 @@ export interface BatchEvents {
 export const SCENARIOS = [
   'normal', 'empty_pocket', 'feeler_trip', 'no_exit', 'extra_exit',
   'home_timeout', 'home_drift', 'final_drain_timeout',
+  'sort_all_pass', 'sort_mixed', 'sort_feeler_reject', 'sort_hard_fault',
+  'sort_unknown', 'sort_unconfigured_servo', 'sort_settle_fail',
+  'sort_no_exit', 'sort_extra_exit', 'sort_mismatch_exit',
 ] as const

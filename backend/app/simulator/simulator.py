@@ -7,8 +7,9 @@ from app.schemas.protocol import (
     Command, DeviceReadyEvent, DrainFinalItemEvent, Event, ExitConfirmedEvent,
     ExtraExitEvent, FaultEvent, FaultResetEvent, FeelerTripEvent,
     GateCloseRequiredEvent, HeartbeatEvent, HomeDoneEvent, HomeStartedEvent,
-    HomeTimeoutEvent, InspectPresentEvent, MachineState, NoExitTimeoutEvent,
-    PocketEmptyEvent, StateEvent,
+    HomeTimeoutEvent, InspectPresentEvent, ItemClassifiedEvent, ItemClassification,
+    MachineState, NoExitTimeoutEvent, PocketEmptyEvent, ServoRouteEvent,
+    ServoState, StateEvent,
 )
 from app.services.batch_rules import validate_pass
 from app.services.device import DeviceStateView, DeviceTransport
@@ -16,6 +17,10 @@ from app.services.device import DeviceStateView, DeviceTransport
 SCENARIOS = {
     "normal", "empty_pocket", "feeler_trip", "no_exit", "extra_exit",
     "home_timeout", "home_drift", "final_drain_timeout",
+    # Phase 3 sorting (SIMULATOR only; servo state is simulated, never physical feedback)
+    "sort_all_pass", "sort_mixed", "sort_feeler_reject", "sort_hard_fault",
+    "sort_unknown", "sort_unconfigured_servo", "sort_settle_fail",
+    "sort_no_exit", "sort_extra_exit", "sort_mismatch_exit",
 }
 
 
@@ -53,6 +58,68 @@ class SimulatorDevice:
         self.fault_code: str | None = None
         self.started_t = 0
         self._extra_exit_done = False
+        # Phase 3 sorting state (simulated)
+        self.item_seq_counter = 0
+        self.pending_item_seq: int | None = None
+        self.inspected_item_seqs: list[int] = []
+        self.exited_item_seqs: list[int] = []
+        self.pass_count = 0
+        self.reject_count = 0
+        self.unknown_count = 0
+        self.items: list[dict] = []
+
+    @property
+    def sorting(self) -> bool:
+        return self.scenario.startswith("sort_")
+
+    def _classify(self, item_seq: int) -> tuple[ItemClassification, str | None]:
+        if self.scenario == "sort_mixed" and item_seq % 3 == 0:
+            return ItemClassification.REJECT, "FEELER_TRIP"
+        if self.scenario == "sort_feeler_reject" and item_seq == 1:
+            return ItemClassification.REJECT, "FEELER_TRIP"
+        if self.scenario in ("sort_unknown",):
+            return ItemClassification.UNKNOWN, "CLASSIFICATION_UNKNOWN"
+        if self.scenario == "sort_unconfigured_servo":
+            return ItemClassification.UNKNOWN, "SERVO_UNCONFIGURED"
+        return ItemClassification.PASS, None
+
+    def _sort_events(self, pocket: int, item_seq: int) -> list[Event]:
+        """Classification + local (simulated) servo route for one item."""
+        cls, reason = self._classify(item_seq)
+        events: list[Event] = []
+        if reason == "FEELER_TRIP":
+            seq, t = self._next()
+            events.append(FeelerTripEvent(seq=seq, t=t, batch=self.batch or "", pocket=pocket, item_seq=item_seq))
+        seq, t = self._next()
+        events.append(ItemClassifiedEvent(seq=seq, t=t, batch=self.batch or "", item_seq=item_seq,
+                                          pocket=pocket, classification=cls, reason=reason))
+        item = {"item_seq": item_seq, "pocket": pocket, "classification": cls.value,
+                "classification_reason": reason, "route": None, "servo_state": "UNCONFIGURED",
+                "exit_detected": False, "destination_confirmed": False}
+        self.items.append(item)
+        if cls == ItemClassification.PASS:
+            self.pass_count += 1
+        elif cls == ItemClassification.REJECT:
+            self.reject_count += 1
+        else:
+            self.unknown_count += 1
+        if cls == ItemClassification.UNKNOWN:
+            events.append(self._fault(reason or "UNKNOWN", state=MachineState.PAUSED))
+            return events
+        if self.scenario == "sort_settle_fail" and item_seq == 1:
+            seq, t = self._next()
+            events.append(ServoRouteEvent(seq=seq, t=t, batch=self.batch or "", item_seq=item_seq, pocket=pocket,
+                                          route=cls, servo_state=ServoState.FAULT))
+            item["servo_state"] = "FAULT"
+            events.append(self._fault("SERVO_SETTLE_TIMEOUT", state=MachineState.FAULT))
+            return events
+        seq, t = self._next()
+        state = ServoState.PASS_ROUTE_READY if cls == ItemClassification.PASS else ServoState.REJECT_ROUTE_READY
+        events.append(ServoRouteEvent(seq=seq, t=t, batch=self.batch or "", item_seq=item_seq, pocket=pocket,
+                                      route=cls, servo_state=state, destination_confirmed=False))
+        item["route"] = cls.value
+        item["servo_state"] = state.value
+        return events
 
     # -- helpers --
     def _next(self) -> tuple[int, int]:
@@ -91,7 +158,7 @@ class SimulatorDevice:
         seq, t = self._next()
         return [DeviceReadyEvent(seq=seq, t=t, fw="sim-1.0.0", profile_id=self.profile_id, state=self.state,
                                  device_id="SIMULATOR", board="SIMULATOR", protocol_version=1,
-                                 capabilities=["simulator"])]
+                                 capabilities=["simulator", "servo_sorting"])]
 
     def disconnect(self) -> None:
         self.connected = False
@@ -118,7 +185,7 @@ class SimulatorDevice:
         seq, t = self._next()
         return self._ok(cmd, [DeviceReadyEvent(seq=seq, t=t, fw="sim-1.0.0", profile_id=self.profile_id, state=self.state,
                                                device_id="SIMULATOR", board="SIMULATOR", protocol_version=1,
-                                               capabilities=["simulator"])])
+                                               capabilities=["simulator", "servo_sorting"])])
 
     def _cmd_set_profile(self, cmd: Command):
         profile = getattr(cmd, "profile", {}) or {}
@@ -171,6 +238,11 @@ class SimulatorDevice:
         self.target = cmd.target  # type: ignore[attr-defined]
         self.inspected = self.exits = self.in_flight = 0
         self.inspected_pockets, self.exited_pockets = [], []
+        self.item_seq_counter = 0
+        self.pending_item_seq = None
+        self.inspected_item_seqs, self.exited_item_seqs = [], []
+        self.pass_count = self.reject_count = self.unknown_count = 0
+        self.items = []
         self.pending_pocket = None
         self.gate_closed = False
         self.final_drain_completed = False
@@ -261,21 +333,38 @@ class SimulatorDevice:
                 seq, t = self._next()
                 ev = FeelerTripEvent(seq=seq, t=t, batch=self.batch, pocket=self.pocket)
                 return [ev, self._fault("FEELER_TRIP", state=MachineState.FAULT)]
+            if self.scenario == "sort_hard_fault":
+                # Unsafe/uncertain feeler condition: hard fault, never a divert.
+                seq, t = self._next()
+                ev = FeelerTripEvent(seq=seq, t=t, batch=self.batch, pocket=self.pocket, item_seq=1)
+                return [ev, self._fault("FEELER_UNSAFE", state=MachineState.FAULT)]
 
         # Pending item exits before next inspection (except final item)
         if self.pending_pocket is not None and self.inspected < self.target:
             pocket = self.pending_pocket
-            if self.scenario == "no_exit":
+            if self.scenario in ("no_exit", "sort_no_exit"):
                 seq, t = self._next()
                 ev = NoExitTimeoutEvent(seq=seq, t=t, batch=self.batch, pocket=pocket, waited_ms=2000)
                 return [ev, self._fault("NO_EXIT_TIMEOUT", state=MachineState.PAUSED)]
+            pending_seq = self.pending_item_seq
+            if self.scenario == "sort_mismatch_exit" and pending_seq is not None:
+                self.protocol_inconsistent = True
+                seq, t = self._next()
+                bad = ExitConfirmedEvent(seq=seq, t=t, batch=self.batch, pocket=pocket, pulse_ms=42, dt_ms=380, item_seq=pending_seq + 999)
+                return [bad, self._fault("EXIT_ITEM_MISMATCH", state=MachineState.PAUSED)]
             self.pending_pocket = None
+            self.pending_item_seq = None
             self.in_flight = 0
             self.exits += 1
             self.exited_pockets.append(pocket)
+            if pending_seq is not None:
+                self.exited_item_seqs.append(pending_seq)
+                for it in self.items:
+                    if it["item_seq"] == pending_seq:
+                        it["exit_detected"] = True
             seq, t = self._next()
-            events: list[Event] = [ExitConfirmedEvent(seq=seq, t=t, batch=self.batch, pocket=pocket, pulse_ms=42, dt_ms=380)]
-            if self.scenario == "extra_exit" and not self._extra_exit_done:
+            events: list[Event] = [ExitConfirmedEvent(seq=seq, t=t, batch=self.batch, pocket=pocket, pulse_ms=42, dt_ms=380, item_seq=pending_seq)]
+            if self.scenario in ("extra_exit", "sort_extra_exit") and not self._extra_exit_done:
                 self._extra_exit_done = True
                 self.protocol_inconsistent = True
                 seq, t = self._next()
@@ -301,6 +390,15 @@ class SimulatorDevice:
             self.pending_pocket = pocket
             self.inspected_pockets.append(pocket)
             seq, t = self._next()
+            if self.sorting:
+                self.item_seq_counter += 1
+                iseq = self.item_seq_counter
+                self.pending_item_seq = iseq
+                self.inspected_item_seqs.append(iseq)
+                events: list[Event] = [InspectPresentEvent(seq=seq, t=t, batch=self.batch, pocket=pocket, ir1=True, item_seq=iseq)]
+                events += self._sort_events(pocket, iseq)
+                events.append(self._progress())
+                return events
             return [InspectPresentEvent(seq=seq, t=t, batch=self.batch, pocket=pocket, ir1=True), self._progress()]
         return []
 
@@ -312,18 +410,28 @@ class SimulatorDevice:
             seq, t = self._next()
             ev = NoExitTimeoutEvent(seq=seq, t=t, batch=self.batch or "", pocket=pocket, waited_ms=2000)
             return [ev, self._fault("FINAL_DRAIN_TIMEOUT", state=MachineState.PAUSED)]
+        pending_seq = self.pending_item_seq
         self.pending_pocket = None
+        self.pending_item_seq = None
         self.in_flight = 0
         self.exits += 1
         self.exited_pockets.append(pocket)
+        if pending_seq is not None:
+            self.exited_item_seqs.append(pending_seq)
+            for it in self.items:
+                if it["item_seq"] == pending_seq:
+                    it["exit_detected"] = True
         self.final_drain_completed = True
         seq, t = self._next()
-        events: list[Event] = [ExitConfirmedEvent(seq=seq, t=t, batch=self.batch or "", pocket=pocket, pulse_ms=42, dt_ms=380),
+        events: list[Event] = [ExitConfirmedEvent(seq=seq, t=t, batch=self.batch or "", pocket=pocket, pulse_ms=42, dt_ms=380, item_seq=pending_seq),
                                self._progress()]
         check = validate_pass(
             homed=self.homed, profile_valid=self.profile_valid, target=self.target,
             inspected=self.inspected, exits=self.exits,
             inspected_pockets=self.inspected_pockets, exited_pockets=self.exited_pockets,
+            inspected_item_seqs=self.inspected_item_seqs if self.sorting else None,
+            exited_item_seqs=self.exited_item_seqs if self.sorting else None,
+            pass_count=self.pass_count, reject_count=self.reject_count, unknown_count=self.unknown_count,
             gate_open_confirmed=self.gate_open_batch == self.batch,
             gate_closed_confirmed=self.gate_closed,
             final_drain_completed=self.final_drain_completed,
@@ -378,9 +486,12 @@ class SimulatorTransport(DeviceTransport):
             inspected=d.inspected, exits=d.exits, in_flight=d.in_flight,
             inspected_pockets=list(d.inspected_pockets),
             exited_pockets=list(d.exited_pockets),
+            pass_count=d.pass_count, reject_count=d.reject_count, unknown_count=d.unknown_count,
+            inspected_item_seqs=list(d.inspected_item_seqs), exited_item_seqs=list(d.exited_item_seqs),
+            items=[dict(i) for i in d.items],
             final_drain_completed=d.final_drain_completed,
             unresolved_fault=d.unresolved_fault,
             protocol_inconsistent=d.protocol_inconsistent,
             fw="sim-1.0.0", device_id="SIMULATOR", board="SIMULATOR",
-            protocol_version=1, capabilities=["simulator"],
+            protocol_version=1, capabilities=["simulator", "servo_sorting"],
         )
