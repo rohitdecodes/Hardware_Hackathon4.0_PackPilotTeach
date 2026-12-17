@@ -1,0 +1,5 @@
+{"v": 1, "type": "HELLO", "seq": 1}
+{"v": 1, "type": "HOME", "seq": 2}
+{"v": 1, "type": "GATE_OPEN_CONFIRM", "seq": 3, "batch": "SIM-0001"}
+{"v": 1, "type": "BATCH_START", "seq": 4, "batch": "SIM-0001", "target": 5, "profile_id": 1}
+{"v": 1, "type": "GATE_CLOSED_CONFIRM", "seq": 5, "batch": "SIM-0001"}
