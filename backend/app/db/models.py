@@ -40,6 +40,14 @@ class Batch(Base):
     target: Mapped[int] = mapped_column(Integer, nullable=False)
     inspected_count: Mapped[int] = mapped_column(Integer, default=0)
     exit_count: Mapped[int] = mapped_column(Integer, default=0)
+    # Phase 3 sorting (additive v3). Legacy rows keep defaults, shown as NOT_RECORDED.
+    pass_count: Mapped[int] = mapped_column(Integer, default=0)
+    reject_count: Mapped[int] = mapped_column(Integer, default=0)
+    unknown_count: Mapped[int] = mapped_column(Integer, default=0)
+    execution_status: Mapped[str] = mapped_column(String, default="UNRESOLVED")
+    quality_status: Mapped[str] = mapped_column(String, default="NOT_EVALUATED")
+    sort_snapshot: Mapped[str] = mapped_column(Text, default="{}")
+    sort_hash: Mapped[str | None] = mapped_column(String, nullable=True)
     in_flight: Mapped[int] = mapped_column(Integer, default=0)
     result: Mapped[str] = mapped_column(String, default="CREATED")  # CREATED/RUNNING/PASS/REJECT/ABORTED/INCONSISTENT/GATE_CLOSE_REQUIRED/DRAINING/PAUSED/FAULT
     reject_reason: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -59,10 +67,40 @@ class ItemEvent(Base):
     batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id"), nullable=False)
     device_seq: Mapped[int] = mapped_column(Integer, nullable=False)
     pocket: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    item_seq: Mapped[int | None] = mapped_column(Integer, nullable=True)
     event_type: Mapped[str] = mapped_column(String, nullable=False)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     pulse_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     flags_json: Mapped[str] = mapped_column(Text, default="{}")
+
+
+class ItemCycle(Base):
+    """One batch-scoped item cycle: inspect -> classify -> route -> exit.
+
+    item_seq is an internal correlation key within a batch, not a
+    physical nut serial number. A pocket may be reused across cycles.
+    """
+
+    __tablename__ = "item_cycles"
+    __table_args__ = (UniqueConstraint("batch_id", "item_seq", name="uq_batch_item_seq"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id"), nullable=False)
+    item_seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    pocket: Mapped[int] = mapped_column(Integer, nullable=False)
+    classification: Mapped[str | None] = mapped_column(String, nullable=True)
+    classification_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    route: Mapped[str | None] = mapped_column(String, nullable=True)
+    servo_state: Mapped[str | None] = mapped_column(String, nullable=True)
+    exit_detected: Mapped[bool] = mapped_column(Boolean, default=False)
+    destination_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    pulse_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    dt_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    inspected_device_seq: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    classified_device_seq: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    route_device_seq: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    exit_device_seq: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class DeviceEvent(Base):

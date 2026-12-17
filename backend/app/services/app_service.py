@@ -10,12 +10,13 @@ from sqlalchemy import func, select
 
 from app.core.config import settings
 from app.db.database import init_db
-from app.db.models import Batch, DeviceEvent, FaultEvent, ItemEvent, Product
+from app.db.database import SORT_PROFILE_FIELDS
+from app.db.models import Batch, DeviceEvent, FaultEvent, ItemCycle, ItemEvent, Product
 from app.schemas.protocol import (
     BatchStartCommand, Event, GateClosedConfirmCommand, GateOpenConfirmCommand,
     HomeCommand, MachineState, PurgeCommand, ResetFaultCommand,
 )
-from app.services.batch_rules import validate_pass
+from app.services.batch_rules import derive_outcomes, validate_pass
 from app.services.device import DeviceStateView, DeviceTransport, HardwareNotAvailableInPhase1
 from app.services.ws_hub import WsHub
 from app.simulator.simulator import SCENARIOS, SimulatorTransport
@@ -46,6 +47,18 @@ def profile_snapshot(p: Product) -> tuple[str, str]:
     return canonical, hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def sort_snapshot(p: Product) -> tuple[str, str]:
+    """Immutable sorting-config snapshot + hash for a batch."""
+    import hashlib
+
+    profile = json.loads(p.profile_json or "{}")
+    snap = {k: profile.get(k) for k in SORT_PROFILE_FIELDS}
+    snap["product_id"] = p.id
+    snap["profile_version"] = p.profile_version
+    canonical = json.dumps(snap, sort_keys=True, separators=(",", ":"))
+    return canonical, hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def batch_dict(b: Batch) -> dict:
     return {"id": b.id, "lot_number": b.lot_number, "product_id": b.product_id,
             "profile_version": b.profile_version,
@@ -53,6 +66,12 @@ def batch_dict(b: Batch) -> dict:
             "profile_hash": b.profile_hash, "target": b.target,
             "inspected_count": b.inspected_count, "exit_count": b.exit_count,
             "in_flight": b.in_flight, "result": b.result, "reject_reason": b.reject_reason,
+            "pass_count": getattr(b, "pass_count", 0), "reject_count": getattr(b, "reject_count", 0),
+            "unknown_count": getattr(b, "unknown_count", 0),
+            "execution_status": getattr(b, "execution_status", "UNRESOLVED"),
+            "quality_status": getattr(b, "quality_status", "NOT_EVALUATED"),
+            "sort_snapshot": json.loads(getattr(b, "sort_snapshot", "{}") or "{}"),
+            "sort_hash": getattr(b, "sort_hash", None),
             "source": b.source, "scenario": b.scenario,
             "started_at": b.started_at.isoformat() if b.started_at else None,
             "ended_at": b.ended_at.isoformat() if b.ended_at else None,
@@ -112,6 +131,10 @@ class PackPilotService:
                 "pocket": d.pocket if self.transport else None, "homed": d.homed if self.transport else False,
                 "inspected": d.inspected if self.transport else 0, "exits": d.exits if self.transport else 0,
                 "in_flight": d.in_flight if self.transport else 0, "batch": active,
+                "pass_count": d.pass_count if self.transport else 0,
+                "reject_count": d.reject_count if self.transport else 0,
+                "unknown_count": d.unknown_count if self.transport else 0,
+                "items": d.items if self.transport else [],
                 "device_id": d.device_id if self.transport else None,
                 "fw": d.fw if self.transport else None,
                 "board": d.board if self.transport else None,
@@ -146,11 +169,35 @@ class PackPilotService:
                     b = s.get(Batch, batch_id)
                 if b is None and ev_batch:
                     b = s.scalar(select(Batch).where(Batch.lot_number == ev_batch))
-                if ev.type in ("INSPECT_PRESENT", "EXIT_CONFIRMED", "POCKET_EMPTY", "FEELER_TRIP", "NO_EXIT_TIMEOUT", "EXTRA_EXIT"):
+                if ev.type in ("INSPECT_PRESENT", "EXIT_CONFIRMED", "POCKET_EMPTY", "FEELER_TRIP", "NO_EXIT_TIMEOUT", "EXTRA_EXIT", "ITEM_CLASSIFIED", "SERVO_ROUTE"):
                     if b is not None:
                         s.add(ItemEvent(batch_id=b.id, device_seq=ev.seq, pocket=getattr(ev, "pocket", None),
+                                        item_seq=getattr(ev, "item_seq", None),
                                         event_type=ev.type, pulse_ms=getattr(ev, "pulse_ms", None),
                                         flags_json=ev.model_dump_json()))
+                        # Upsert the batch-scoped item cycle (inspect->classify->route->exit)
+                        iseq = getattr(ev, "item_seq", None)
+                        if iseq is not None and ev.type in ("INSPECT_PRESENT", "ITEM_CLASSIFIED", "SERVO_ROUTE", "EXIT_CONFIRMED"):
+                            cyc = s.scalar(select(ItemCycle).where(ItemCycle.batch_id == b.id, ItemCycle.item_seq == iseq))
+                            if cyc is None:
+                                cyc = ItemCycle(batch_id=b.id, item_seq=iseq, pocket=getattr(ev, "pocket", 0) or 0)
+                                s.add(cyc)
+                            if ev.type == "INSPECT_PRESENT":
+                                cyc.inspected_device_seq = ev.seq
+                            elif ev.type == "ITEM_CLASSIFIED":
+                                cyc.classification = ev.classification.value if hasattr(ev.classification, "value") else str(ev.classification)  # type: ignore[attr-defined]
+                                cyc.classification_reason = getattr(ev, "reason", None)
+                                cyc.classified_device_seq = ev.seq
+                            elif ev.type == "SERVO_ROUTE":
+                                cyc.route = ev.route.value if hasattr(ev.route, "value") else str(ev.route)  # type: ignore[attr-defined]
+                                cyc.servo_state = ev.servo_state.value if hasattr(getattr(ev, "servo_state", None), "value") else getattr(ev, "servo_state", None)  # type: ignore[attr-defined]
+                                cyc.destination_confirmed = bool(getattr(ev, "destination_confirmed", False))
+                                cyc.route_device_seq = ev.seq
+                            elif ev.type == "EXIT_CONFIRMED":
+                                cyc.exit_detected = True
+                                cyc.pulse_ms = getattr(ev, "pulse_ms", None)
+                                cyc.dt_ms = getattr(ev, "dt_ms", None)
+                                cyc.exit_device_seq = ev.seq
                 if ev.type == "FAULT":
                     s.add(FaultEvent(batch_id=b.id if b else None, device_seq=ev.seq, code=ev.code,  # type: ignore[attr-defined]
                                      pocket=getattr(ev, "pocket", None), evidence_json=json.dumps(getattr(ev, "evidence", {}))))
@@ -160,6 +207,7 @@ class PackPilotService:
                     d = self._view()
                     if self.transport is not None:
                         b.inspected_count, b.exit_count, b.in_flight = d.inspected, d.exits, d.in_flight
+                        b.pass_count, b.reject_count, b.unknown_count = d.pass_count, d.reject_count, d.unknown_count
                     if ev.type == "GATE_CLOSE_REQUIRED":
                         b.result = "GATE_CLOSE_REQUIRED"
                     elif ev.type == "DRAIN_FINAL_ITEM":
@@ -171,26 +219,44 @@ class PackPilotService:
                         else:
                             b.result = "INCONSISTENT"
                             b.reject_reason = ",".join(check.reasons)
+                        b.execution_status, b.quality_status = derive_outcomes(
+                            terminal="BATCH_PASS", validation_ok=check.ok, pass_count=b.pass_count,
+                            reject_count=b.reject_count, unknown_count=b.unknown_count, inspected=b.inspected_count)
+                        if not check.ok:
+                            b.execution_status = "UNRESOLVED"
                         b.ended_at = _now()
                         b.duration_ms = ev.duration_ms  # type: ignore[attr-defined]
                         b.final_drain_completed = bool(d and d.final_drain_completed)
                     elif ev.type == "BATCH_REJECT":
+                        # Wire event retained for compatibility. A validated
+                        # completed-with-rejects batch is COMPLETED, not a fault;
+                        # an unvalidated reject is UNRESOLVED.
+                        check = self._validate_current(b)
                         b.result = "REJECT"
                         b.reject_reason = ev.reason  # type: ignore[attr-defined]
+                        b.execution_status, b.quality_status = derive_outcomes(
+                            terminal="BATCH_REJECT", validation_ok=check.ok, pass_count=b.pass_count,
+                            reject_count=b.reject_count, unknown_count=b.unknown_count, inspected=b.inspected_count)
                         b.ended_at = _now()
                         b.duration_ms = ev.duration_ms  # type: ignore[attr-defined]
                     elif ev.type == "FAULT":
                         if b.result not in ("PASS", "REJECT"):
                             b.result = "FAULT" if self.device_state == "FAULT" else "PAUSED"
                             b.reject_reason = ev.code  # type: ignore[attr-defined]
+                            if b.execution_status == "UNRESOLVED":
+                                b.execution_status = "FAULTED" if self.device_state == "FAULT" else "UNRESOLVED"
             s.commit()
 
     def _validate_current(self, b: Batch):
         d = self._view()
+        use_seq = bool(d.inspected_item_seqs)
         return validate_pass(
             homed=d.homed, profile_valid=d.profile_valid, target=b.target,
             inspected=d.inspected, exits=d.exits,
             inspected_pockets=d.inspected_pockets, exited_pockets=d.exited_pockets,
+            inspected_item_seqs=d.inspected_item_seqs if use_seq else None,
+            exited_item_seqs=d.exited_item_seqs if use_seq else None,
+            pass_count=d.pass_count, reject_count=d.reject_count, unknown_count=d.unknown_count,
             gate_open_confirmed=b.gate_open_confirmed_at is not None,
             gate_closed_confirmed=b.gate_closed_confirmed_at is not None,
             final_drain_completed=d.final_drain_completed, in_flight=d.in_flight,
@@ -359,8 +425,10 @@ class PackPilotService:
                 raise ValueError(f"hardware_profile_not_ready:{p.calibration_status}")
             lot = lot_number or f"{'HW' if src == 'hardware' else 'SIM'}-{uuid.uuid4().hex[:6].upper()}"
             snap, snap_hash = profile_snapshot(p)
+            s_snap, s_hash = sort_snapshot(p)
             b = Batch(lot_number=lot, product_id=p.id, profile_version=p.profile_version,
-                      profile_snapshot=snap, profile_hash=snap_hash, target=target,
+                      profile_snapshot=snap, profile_hash=snap_hash, sort_snapshot=s_snap, sort_hash=s_hash,
+                      target=target,
                       source=src, scenario=scenario if src == "simulator" else "normal", result="CREATED")
             if gate_open_confirmed:
                 b.gate_open_confirmed_at = _now()
@@ -551,13 +619,19 @@ class PackPilotService:
             if b is None:
                 raise LookupError("batch_not_found")
             lot = b.lot_number
+            cycles = s.scalars(select(ItemCycle).where(ItemCycle.batch_id == batch_id).order_by(ItemCycle.item_seq)).all()
             items = s.scalars(select(ItemEvent).where(ItemEvent.batch_id == batch_id).order_by(ItemEvent.id)).all()
             faults = s.scalars(select(FaultEvent).where(FaultEvent.batch_id == batch_id).order_by(FaultEvent.id)).all()
             devices = [e for e in s.scalars(select(DeviceEvent).order_by(DeviceEvent.id)).all()
                        if json.loads(e.payload_json or "{}").get("batch") == lot]
             return {
                 "batch": batch_dict(b),
-                "item_events": [{"id": e.id, "device_seq": e.device_seq, "pocket": e.pocket, "event_type": e.event_type,
+                "item_cycles": [{"item_seq": c.item_seq, "pocket": c.pocket, "classification": c.classification,
+                                 "classification_reason": c.classification_reason, "route": c.route,
+                                 "servo_state": c.servo_state, "exit_detected": c.exit_detected,
+                                 "destination_confirmed": c.destination_confirmed,
+                                 "pulse_ms": c.pulse_ms, "dt_ms": c.dt_ms} for c in cycles],
+                "item_events": [{"id": e.id, "device_seq": e.device_seq, "pocket": e.pocket, "item_seq": e.item_seq, "event_type": e.event_type,
                                  "pulse_ms": e.pulse_ms, "received_at": e.received_at.isoformat()} for e in items],
                 "fault_events": [{"id": f.id, "code": f.code, "pocket": f.pocket, "device_seq": f.device_seq,
                                   "raised_at": f.raised_at.isoformat()} for f in faults],

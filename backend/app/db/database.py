@@ -8,7 +8,17 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db.models import Base, Product
 
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
+
+SORT_PROFILE_FIELDS = {
+    "sort_enabled": False, "sorter_type": "Y_DIVERTER",
+    "sort_pass_pulse_us": None, "sort_reject_pulse_us": None,
+    "sort_safe_pulse_us": None, "sort_pwm_hz": None,
+    "sort_settle_ms": None, "sort_clear_ms": None,
+    "sort_calibration_status": "NOT_MEASURED", "sort_calibrated_at": None,
+    "sort_calibrated_by": None, "sort_evidence": None,
+    "sort_policy_version": None,
+}
 
 M3_PROFILE = {
     "name": "M3 hex nut", "sku": "M3-HEX-NUT", "ring_id": "M3-A",
@@ -17,6 +27,7 @@ M3_PROFILE = {
     "feeler_active_level": None, "max_empty_run": None,
     "target_min": 1, "target_max": None, "taught_at": None,
     "weight_check_enabled": False, "unit_weight_g": None,
+    **SORT_PROFILE_FIELDS,
 }
 
 
@@ -50,6 +61,19 @@ def _migrate(engine) -> None:
                 conn.execute(text("ALTER TABLE batches ADD COLUMN profile_snapshot TEXT DEFAULT '{}'"))
             if "profile_hash" not in batch_cols:
                 conn.execute(text("ALTER TABLE batches ADD COLUMN profile_hash VARCHAR"))
+            # Phase 3 v3: sorting counters/outcomes/snapshot (additive only)
+            for col, ddl in {
+                "pass_count": "INTEGER DEFAULT 0", "reject_count": "INTEGER DEFAULT 0",
+                "unknown_count": "INTEGER DEFAULT 0",
+                "execution_status": "VARCHAR DEFAULT 'UNRESOLVED'",
+                "quality_status": "VARCHAR DEFAULT 'NOT_EVALUATED'",
+                "sort_snapshot": "TEXT DEFAULT '{}'", "sort_hash": "VARCHAR",
+            }.items():
+                if col not in batch_cols:
+                    conn.execute(text(f"ALTER TABLE batches ADD COLUMN {col} {ddl}"))
+        item_cols = {r[1] for r in conn.execute(text("PRAGMA table_info(item_events)"))}
+        if item_cols and "item_seq" not in item_cols:
+            conn.execute(text("ALTER TABLE item_events ADD COLUMN item_seq INTEGER"))
         # Unique SKU (index form is additive on SQLite; fails loudly on
         # pre-existing duplicates rather than silently deleting data).
         conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_products_sku ON products (sku)"))

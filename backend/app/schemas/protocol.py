@@ -32,6 +32,8 @@ class EventType(str, Enum):
     INSPECT_PRESENT = "INSPECT_PRESENT"
     POCKET_EMPTY = "POCKET_EMPTY"
     FEELER_TRIP = "FEELER_TRIP"
+    ITEM_CLASSIFIED = "ITEM_CLASSIFIED"
+    SERVO_ROUTE = "SERVO_ROUTE"
     EXIT_CONFIRMED = "EXIT_CONFIRMED"
     NO_EXIT_TIMEOUT = "NO_EXIT_TIMEOUT"
     EXTRA_EXIT = "EXTRA_EXIT"
@@ -45,6 +47,23 @@ class EventType(str, Enum):
     HB = "HB"
     CAL_RESULT = "CAL_RESULT"
     SENSOR_RAW = "SENSOR_RAW"
+
+
+class ItemClassification(str, Enum):
+    PASS = "PASS"
+    REJECT = "REJECT"
+    UNKNOWN = "UNKNOWN"
+
+
+class ServoState(str, Enum):
+    UNCONFIGURED = "UNCONFIGURED"
+    IDLE = "IDLE"
+    MOVING_TO_PASS = "MOVING_TO_PASS"
+    MOVING_TO_REJECT = "MOVING_TO_REJECT"
+    PASS_ROUTE_READY = "PASS_ROUTE_READY"
+    REJECT_ROUTE_READY = "REJECT_ROUTE_READY"
+    FAULT = "FAULT"
+    UNKNOWN = "UNKNOWN"
 
 
 class MachineState(str, Enum):
@@ -205,6 +224,7 @@ class InspectPresentEvent(EventBase):
     pocket: int = Field(ge=0, le=7)
     ir1: bool
     ir1_raw: int | None = None
+    item_seq: int | None = Field(default=None, ge=1)
 
 
 class PocketEmptyEvent(EventBase):
@@ -218,6 +238,26 @@ class FeelerTripEvent(EventBase):
     type: Literal["FEELER_TRIP"] = "FEELER_TRIP"
     batch: str
     pocket: int = Field(ge=0, le=7)
+    item_seq: int | None = Field(default=None, ge=1)
+
+
+class ItemClassifiedEvent(EventBase):
+    type: Literal["ITEM_CLASSIFIED"] = "ITEM_CLASSIFIED"
+    batch: str
+    item_seq: int = Field(ge=1)
+    pocket: int = Field(ge=0, le=7)
+    classification: ItemClassification
+    reason: str | None = None
+
+
+class ServoRouteEvent(EventBase):
+    type: Literal["SERVO_ROUTE"] = "SERVO_ROUTE"
+    batch: str
+    item_seq: int = Field(ge=1)
+    pocket: int = Field(ge=0, le=7)
+    route: ItemClassification
+    servo_state: ServoState = ServoState.UNKNOWN
+    destination_confirmed: bool = False
 
 
 class ExitConfirmedEvent(EventBase):
@@ -226,6 +266,7 @@ class ExitConfirmedEvent(EventBase):
     pocket: int = Field(ge=0, le=7)
     pulse_ms: int = Field(ge=0)
     dt_ms: int = Field(ge=0)
+    item_seq: int | None = Field(default=None, ge=1)
 
 
 class NoExitTimeoutEvent(EventBase):
@@ -322,7 +363,7 @@ Event = Annotated[
     Union[
         DeviceReadyEvent, StateEvent, HomeStartedEvent, HomeDoneEvent,
         HomeTimeoutEvent, BatchStartEvent, InspectPresentEvent,
-        PocketEmptyEvent, FeelerTripEvent, ExitConfirmedEvent,
+        PocketEmptyEvent, FeelerTripEvent, ItemClassifiedEvent, ServoRouteEvent, ExitConfirmedEvent,
         NoExitTimeoutEvent, ExtraExitEvent, GateCloseRequiredEvent,
         DrainFinalItemEvent, FaultEvent, FaultResetEvent,
         BatchProgressEvent, BatchPassEvent, BatchRejectEvent,

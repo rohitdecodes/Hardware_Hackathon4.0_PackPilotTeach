@@ -2,10 +2,16 @@
 {"v": 1, "type": "HOME_STARTED", "seq": 2, "t": 200}
 {"v": 1, "type": "HOME_DONE", "seq": 3, "t": 900, "steps_per_rev": 2048}
 {"v": 1, "type": "BATCH_START", "seq": 4, "t": 1000, "batch": "SIM-0001", "target": 5}
-{"v": 1, "type": "INSPECT_PRESENT", "seq": 5, "t": 1400, "batch": "SIM-0001", "pocket": 0, "ir1": true}
-{"v": 1, "type": "EXIT_CONFIRMED", "seq": 6, "t": 1800, "batch": "SIM-0001", "pocket": 0, "pulse_ms": 42, "dt_ms": 380}
+{"v": 1, "type": "INSPECT_PRESENT", "seq": 5, "t": 1400, "batch": "SIM-0001", "pocket": 0, "ir1": true, "item_seq": 1}
+{"v": 1, "type": "EXIT_CONFIRMED", "seq": 6, "t": 1800, "batch": "SIM-0001", "pocket": 0, "pulse_ms": 42, "dt_ms": 380, "item_seq": 1}
 {"v": 1, "type": "GATE_CLOSE_REQUIRED", "seq": 7, "t": 5000, "batch": "SIM-0001", "target": 5, "inspected": 5, "exits": 4}
 {"v": 1, "type": "DRAIN_FINAL_ITEM", "seq": 8, "t": 5400, "batch": "SIM-0001", "pending_pocket": 4}
 {"v": 1, "type": "BATCH_PASS", "seq": 9, "t": 5900, "batch": "SIM-0001", "exits": 5, "target": 5, "reason": "all exits matched", "duration_ms": 4900}
 {"v": 1, "ack": 4, "ok": true}
 {"v": 1, "ack": 5, "ok": false, "err": "invalid_state"}
+{"v": 1, "type": "ITEM_CLASSIFIED", "seq": 30, "t": 6000, "batch": "SIM-0002", "item_seq": 1, "pocket": 0, "classification": "PASS"}
+{"v": 1, "type": "SERVO_ROUTE", "seq": 31, "t": 6050, "batch": "SIM-0002", "item_seq": 1, "pocket": 0, "route": "PASS", "servo_state": "PASS_ROUTE_READY", "destination_confirmed": false}
+{"v": 1, "type": "FEELER_TRIP", "seq": 32, "t": 6100, "batch": "SIM-0002", "pocket": 1, "item_seq": 2}
+{"v": 1, "type": "ITEM_CLASSIFIED", "seq": 33, "t": 6110, "batch": "SIM-0002", "item_seq": 2, "pocket": 1, "classification": "REJECT", "reason": "FEELER_TRIP"}
+{"v": 1, "type": "SERVO_ROUTE", "seq": 34, "t": 6150, "batch": "SIM-0002", "item_seq": 2, "pocket": 1, "route": "REJECT", "servo_state": "REJECT_ROUTE_READY", "destination_confirmed": false}
+{"v": 1, "type": "ITEM_CLASSIFIED", "seq": 35, "t": 6200, "batch": "SIM-0002", "item_seq": 3, "pocket": 2, "classification": "UNKNOWN", "reason": "ROUTE_UNKNOWN"}

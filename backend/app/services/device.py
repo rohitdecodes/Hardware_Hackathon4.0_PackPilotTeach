@@ -28,6 +28,13 @@ class DeviceStateView:
     in_flight: int = 0
     inspected_pockets: list[int] = field(default_factory=list)
     exited_pockets: list[int] = field(default_factory=list)
+    # Phase 3 sorting (item_seq is authoritative when present)
+    pass_count: int = 0
+    reject_count: int = 0
+    unknown_count: int = 0
+    inspected_item_seqs: list[int] = field(default_factory=list)
+    exited_item_seqs: list[int] = field(default_factory=list)
+    items: list[dict] = field(default_factory=list)
     final_drain_completed: bool = False
     unresolved_fault: bool = False
     protocol_inconsistent: bool = False

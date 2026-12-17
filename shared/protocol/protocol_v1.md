@@ -37,7 +37,7 @@ ESP32-C3 firmware (Phase 2) use these exact models. Python implementation:
 ## Events (device → host)
 | Event | Fields (beyond `v,type,seq,t`) |
 |---|---|
-| `DEVICE_READY` | `fw`, `profile_id`, `state`; Phase 2 additive optional: `device_id`, `board`, `hardware_revision`, `protocol_version`, `capabilities[]` (omitting them remains valid v1) |
+| `DEVICE_READY` | `fw`, `profile_id`, `state`; Phase 2 additive optional: `device_id`, `board`, `hardware_revision`, `protocol_version`, `capabilities[]` (omitting them remains valid v1). Phase 3: firmware with a Y-diverter advertises `servo_sorting` in `capabilities[]` |
 | `STATE` | `state`, `batch?`, `pocket?` |
 | `HOME_STARTED` / `FAULT_RESET` | — |
 | `HOME_DONE` | `steps_per_rev?` (simulated in Phase 1, never physical calibration) |
@@ -45,8 +45,10 @@ ESP32-C3 firmware (Phase 2) use these exact models. Python implementation:
 | `BATCH_START` | `batch`, `target` |
 | `INSPECT_PRESENT` | `batch`, `pocket` 0-7, `ir1`, `ir1_raw?` |
 | `POCKET_EMPTY` | `batch`, `pocket`, `ir1` |
-| `FEELER_TRIP` | `batch`, `pocket` |
-| `EXIT_CONFIRMED` | `batch`, `pocket`, `pulse_ms`, `dt_ms` — only valid if pocket was previously inspected occupied, exactly once |
+| `FEELER_TRIP` | `batch`, `pocket`, `item_seq?` — sensor observation only; disposition is carried by `ITEM_CLASSIFIED`, never reinterpreted alone |
+| `ITEM_CLASSIFIED` | `batch`, `item_seq` (>0, batch-scoped cycle key, not a nut serial), `pocket` 0-7, `classification` (`PASS`/`REJECT`/`UNKNOWN`), `reason?` (e.g. `FEELER_TRIP` for a safely divertible double-stack REJECT; unsafe/uncertain conditions remain `FAULT`) |
+| `SERVO_ROUTE` | `batch`, `item_seq`, `pocket`, `route` (`PASS`/`REJECT`/`UNKNOWN`), `servo_state` (`UNCONFIGURED`/`IDLE`/`MOVING_TO_PASS`/`MOVING_TO_REJECT`/`PASS_ROUTE_READY`/`REJECT_ROUTE_READY`/`FAULT`/`UNKNOWN`), `destination_confirmed` (bool, default false — true only with a downstream bin sensor) — local firmware telemetry; no host PWM command exists |
+| `EXIT_CONFIRMED` | `batch`, `pocket`, `pulse_ms`, `dt_ms`, `item_seq?` — only valid if it matches exactly one previously inspected occupied item cycle (pocket alone is insufficient; pockets are reused) |
 | `NO_EXIT_TIMEOUT` | `batch`, `pocket`, `waited_ms` |
 | `EXTRA_EXIT` | `batch`, `pulse_ms` |
 | `GATE_CLOSE_REQUIRED` | `batch`, `target`, `inspected`, `exits` |
@@ -64,6 +66,18 @@ Weight events (`WEIGHT_SAMPLE`/`WEIGHT_RESULT`) are P1 — not in Phase 1.
 ## Machine states
 `DISCONNECTED, BOOT, HOMING, READY, TEACH (reserved), RUNNING,
 GATE_CLOSE_REQUIRED, DRAIN_FINAL_ITEM, BATCH_COMPLETE, PAUSED, FAULT, PURGING`
+
+## Sorting lifecycle (Phase 3, additive v1)
+`occupied inspection (item_seq assigned) -> ITEM_CLASSIFIED -> SERVO_ROUTE
+(route ready/settled in firmware) -> EXIT_CONFIRMED (same item_seq)`.
+`EMPTY` pockets create no item cycle. `UNKNOWN` classification/route never
+defaults to PASS. Terminal wire events remain `BATCH_PASS`/`BATCH_REJECT`
+for compatibility; the backend separately persists `execution_status`
+(`COMPLETED`/`FAULTED`/`ABORTED`/`UNRESOLVED`) and `quality_status`
+(`ALL_PASS`/`REJECTS_PRESENT`/`NOT_EVALUATED`), so a completed batch with
+rejects (e.g. 8 PASS / 2 REJECT) is `COMPLETED / REJECTS_PRESENT`, not a
+machine fault. Route commanded + exit detected do **not** confirm bin
+destination without a downstream sensor.
 
 ## PASS rule (summary)
 `BATCH_PASS` is valid only when: homed, profile valid, gate-open ack before

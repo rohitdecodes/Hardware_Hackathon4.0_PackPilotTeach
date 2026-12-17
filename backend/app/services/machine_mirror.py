@@ -20,6 +20,9 @@ class MachineMirror:
         self.batch: str | None = None
         self.target = 0
         self._pending_pocket: int | None = None
+        self._pending_item_seq: int | None = None
+        self._seq_pocket: dict[int, int] = {}
+        self._classified: set[int] = set()
         self._draining = False
 
     def reset_session(self) -> None:
@@ -63,26 +66,91 @@ class MachineMirror:
             v.state = MachineState.RUNNING
             v.inspected, v.exits, v.in_flight = 0, 0, 0
             v.inspected_pockets, v.exited_pockets = [], []
+            v.pass_count, v.reject_count, v.unknown_count = 0, 0, 0
+            v.inspected_item_seqs, v.exited_item_seqs, v.items = [], [], []
             v.final_drain_completed = False
             v.unresolved_fault = False
             v.protocol_inconsistent = False
             self._pending_pocket = None
+            self._pending_item_seq = None
+            self._seq_pocket, self._classified = {}, set()
             self._draining = False
         elif t == "INSPECT_PRESENT":
             pocket = ev.pocket  # type: ignore[attr-defined]
-            if pocket in v.inspected_pockets:
-                v.protocol_inconsistent = True
-            else:
+            item_seq = getattr(ev, "item_seq", None)
+            if item_seq is not None:
+                if item_seq in v.inspected_item_seqs:
+                    v.protocol_inconsistent = True
+                else:
+                    v.inspected_item_seqs.append(item_seq)
+                    self._seq_pocket[item_seq] = pocket
+                    v.items.append({"item_seq": item_seq, "pocket": pocket, "classification": None,
+                                    "classification_reason": None, "route": None, "servo_state": None,
+                                    "exit_detected": False, "destination_confirmed": False})
+                v.inspected = len(v.inspected_item_seqs)
                 v.inspected_pockets.append(pocket)
-            v.inspected = len(v.inspected_pockets)
+                self._pending_item_seq = item_seq
+            else:
+                if pocket in v.inspected_pockets:
+                    v.protocol_inconsistent = True
+                else:
+                    v.inspected_pockets.append(pocket)
+                v.inspected = len(v.inspected_pockets)
             self._pending_pocket = pocket
             v.in_flight = 1
             v.pocket = pocket
+        elif t == "ITEM_CLASSIFIED":
+            item_seq = ev.item_seq  # type: ignore[attr-defined]
+            cls = ev.classification.value if hasattr(ev.classification, "value") else str(ev.classification)  # type: ignore[attr-defined]
+            if item_seq not in v.inspected_item_seqs or item_seq in self._classified:
+                v.protocol_inconsistent = True
+            else:
+                self._classified.add(item_seq)
+                if cls == "PASS":
+                    v.pass_count += 1
+                elif cls == "REJECT":
+                    v.reject_count += 1
+                else:
+                    v.unknown_count += 1
+                    v.protocol_inconsistent = True
+            for it in v.items:
+                if it["item_seq"] == item_seq:
+                    it["classification"] = cls
+                    it["classification_reason"] = getattr(ev, "reason", None)
+        elif t == "SERVO_ROUTE":
+            item_seq = ev.item_seq  # type: ignore[attr-defined]
+            route = ev.route.value if hasattr(ev.route, "value") else str(ev.route)  # type: ignore[attr-defined]
+            state = ev.servo_state.value if hasattr(getattr(ev, "servo_state", None), "value") else getattr(ev, "servo_state", None)  # type: ignore[attr-defined]
+            if item_seq not in v.inspected_item_seqs:
+                v.protocol_inconsistent = True
+            for it in v.items:
+                if it["item_seq"] == item_seq:
+                    it["route"] = route
+                    it["servo_state"] = state
+                    it["destination_confirmed"] = bool(getattr(ev, "destination_confirmed", False))
         elif t == "POCKET_EMPTY":
             v.pocket = ev.pocket  # type: ignore[attr-defined]
         elif t == "EXIT_CONFIRMED":
             pocket = ev.pocket  # type: ignore[attr-defined]
-            if pocket in v.inspected_pockets and pocket not in v.exited_pockets:
+            item_seq = getattr(ev, "item_seq", None)
+            if item_seq is not None:
+                if (item_seq in v.inspected_item_seqs and item_seq not in v.exited_item_seqs
+                        and self._seq_pocket.get(item_seq) == pocket):
+                    v.exited_item_seqs.append(item_seq)
+                    v.exited_pockets.append(pocket)
+                    for it in v.items:
+                        if it["item_seq"] == item_seq:
+                            it["exit_detected"] = True
+                    if self._pending_item_seq == item_seq:
+                        self._pending_item_seq = None
+                        self._pending_pocket = None
+                        v.in_flight = 0
+                    if self._draining:
+                        v.final_drain_completed = True
+                else:
+                    v.protocol_inconsistent = True
+                v.exits = len(v.exited_item_seqs)
+            elif pocket in v.inspected_pockets and pocket not in v.exited_pockets:
                 v.exited_pockets.append(pocket)
                 if self._pending_pocket == pocket:
                     self._pending_pocket = None
@@ -91,7 +159,8 @@ class MachineMirror:
                     v.final_drain_completed = True
             else:
                 v.protocol_inconsistent = True
-            v.exits = len(v.exited_pockets)
+            if item_seq is None:
+                v.exits = len(v.exited_pockets)
         elif t == "NO_EXIT_TIMEOUT":
             v.unresolved_fault = True
         elif t == "EXTRA_EXIT":

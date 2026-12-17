@@ -8,6 +8,9 @@ export interface Batch {
   id: number; lot_number: string; product_id: number; profile_version: number
   profile_snapshot?: Record<string, unknown>; profile_hash?: string | null
   target: number; inspected_count: number; exit_count: number; in_flight: number
+  pass_count?: number; reject_count?: number; unknown_count?: number
+  execution_status?: string; quality_status?: string
+  sort_snapshot?: Record<string, unknown>; sort_hash?: string | null
   result: string; reject_reason: string | null; source: string; scenario: string
   started_at: string | null; ended_at: string | null; duration_ms: number | null
   gate_open_confirmed_at: string | null; gate_closed_confirmed_at: string | null
@@ -17,6 +20,8 @@ export interface Batch {
 export interface Snapshot {
   type: string; source: string; connected: boolean; state: string; scenario: string
   pocket: number | null; homed: boolean; inspected: number; exits: number
+  pass_count?: number; reject_count?: number; unknown_count?: number
+  items?: { item_seq: number; pocket: number; classification?: string | null; classification_reason?: string | null; route?: string | null; servo_state?: string | null; exit_detected?: boolean; destination_confirmed?: boolean }[]
   in_flight: number; batch: Batch | null; protocol_warnings: string[]
   device_id?: string | null; fw?: string | null; board?: string | null
   hardware_revision?: string | null; protocol_version?: number | null
