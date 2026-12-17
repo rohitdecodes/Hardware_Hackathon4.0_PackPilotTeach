@@ -49,6 +49,20 @@ PASS is never inferred from the target: it requires `inspected == target`,
 `exits == target`, every exit matched to an inspected pocket, gate-close
 confirmation before drain, `in_flight == 0`, and no unresolved fault.
 
+## Phase 3 sorting (software-complete / hardware-pending)
+Automatic PASS/REJECT sorting is modelled end-to-end in software:
+per-item `ITEM_CLASSIFIED` + `SERVO_ROUTE` protocol events correlated by
+batch-scoped `item_seq`, simulator/fake-serial sorting scenarios
+(`sort_all_pass`, `sort_mixed`, `sort_feeler_reject`, …), Teach/sort
+readiness gates, history/exports/analytics, and compile-tested firmware
+source with all motor/servo outputs disabled. Batch outcome is split into
+`execution_status` and `quality_status` (a completed batch with rejects is
+`COMPLETED / REJECTS_PRESENT`). Route commanded + exit detected never
+claims bin destination without a downstream sensor. Physical servo
+sorting still requires hardware commissioning — see
+`docs/operation/COMMISSIONING_GUIDE.md`. Target means **Items to process
+(Inspection target)**, not guaranteed good items in the PASS bag.
+
 ## Tests
 ```powershell
 cd backend; python -m pytest -q

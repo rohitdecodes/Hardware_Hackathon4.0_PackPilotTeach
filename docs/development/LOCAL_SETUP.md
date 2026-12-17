@@ -88,11 +88,22 @@ Or `scripts/test.ps1` / `scripts/test.sh`.
 ## Database
 - Default location: `backend/data/packpilot.db` (SQLite; override with
   `PACKPILOT_DB_PATH`, see `backend/.env.example`).
-- Tables: `products`, `batches`, `item_events`, `device_events`,
-  `fault_events`, `app_settings`. Batch source is `simulator` or
-  `hardware`. Phase 2 migration (schema v2) is additive: it adds
-  `batches.profile_snapshot`/`profile_hash` and a unique SKU index in
-  place — existing databases and batches are preserved.
+- Tables: `products`, `batches`, `item_events`, `item_cycles`,
+  `device_events`, `fault_events`, `app_settings`. Batch source is
+  `simulator` or `hardware`. Migrations are additive: Phase 2 (v2) added
+  `profile_snapshot`/`profile_hash`; Phase 3 (v3) adds sorting counters,
+  `execution_status`/`quality_status`, `sort_snapshot`/`sort_hash`,
+  `item_events.item_seq` and `item_cycles` — existing databases, batches
+  and snapshots are preserved.
+
+## Sorting simulator scenarios (Phase 3)
+Pick in Simulator tools before connecting: `sort_all_pass`, `sort_mixed`
+(target 10 works — pockets are reused, items are correlated by
+`item_seq`), `sort_feeler_reject` (safely divertible double-stack →
+item REJECT, not a machine fault), `sort_hard_fault`, `sort_unknown`,
+`sort_unconfigured_servo`, `sort_settle_fail`, `sort_no_exit`,
+`sort_extra_exit`, `sort_mismatch_exit`. Simulated servo state is always
+labelled SIMULATOR and is not physical actuator feedback.
 - Safe reset: stop the backend, delete `backend/data/packpilot.db`, restart;
   the schema and the simulation-only M3 profile are recreated. This deletes
   all local batch history.
