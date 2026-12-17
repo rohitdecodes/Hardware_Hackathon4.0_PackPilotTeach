@@ -25,6 +25,12 @@ class ProductUpdate(BaseModel):
     active: bool | None = None
 
 
+class CommissionRequest(BaseModel):
+    technician: str = Field(min_length=1)
+    evidence_note: str = Field(min_length=1)
+    confirmed: bool = False
+
+
 class BatchStartRequest(BaseModel):
     product_id: int = Field(gt=0)
     target: int = Field(gt=0, le=10000)

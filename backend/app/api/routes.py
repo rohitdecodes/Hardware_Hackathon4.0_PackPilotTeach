@@ -5,7 +5,7 @@ import json
 from fastapi import APIRouter, HTTPException, Request
 
 from app.db.models import Product
-from app.schemas.api import BatchStartRequest, ConnectRequest, ProductCreate, ProductUpdate
+from app.schemas.api import BatchStartRequest, CommissionRequest, ConnectRequest, ProductCreate, ProductUpdate
 from app.services.device import HardwareNotAvailableInPhase1
 
 router = APIRouter(prefix="/api")
@@ -85,9 +85,22 @@ async def purge(req: Request):
         raise err(e) from e
 
 
+@router.get("/device/diagnostics")
+def device_diagnostics(req: Request):
+    return svc(req).diagnostics()
+
+
 @router.get("/products")
 def products(req: Request):
     return svc(req).list_products()
+
+
+@router.post("/products/{product_id}/commission")
+def commission_product(req: Request, product_id: int, body: CommissionRequest):
+    try:
+        return svc(req).commission_product(product_id, body.technician, body.evidence_note, body.confirmed)
+    except Exception as e:
+        raise err(e) from e
 
 
 @router.post("/products", status_code=201)

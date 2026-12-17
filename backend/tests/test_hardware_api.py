@@ -20,14 +20,17 @@ def client(tmp_path):
         yield c
 
 
-def mark_ready(client):
-    svc = client.app.state.service
-    from app.db.models import Product
+MEASURED = {"steps_per_rev": 2048, "index_settle_ms": 50, "ir1_active_level": True,
+            "ir2_min_pulse_ms": 10, "ir2_max_pulse_ms": 100, "exit_timeout_ms": 2000,
+            "feeler_active_level": True, "max_empty_run": 3}
 
-    with svc.Session() as s:
-        p = s.get(Product, 1)
-        p.calibration_status = "READY"  # test fixture: commissioned profile
-        s.commit()
+
+def mark_ready(client):
+    # Test fixture: measured values + explicit commissioning confirmation
+    client.put("/api/products/1", json={"profile": MEASURED})
+    r = client.post("/api/products/1/commission",
+                    json={"technician": "test-tech", "evidence_note": "bench log #1", "confirmed": True})
+    assert r.status_code == 200 and r.json()["calibration_status"] == "READY", r.text
 
 
 def wait_result(client, batch_id, want, timeout=5.0):

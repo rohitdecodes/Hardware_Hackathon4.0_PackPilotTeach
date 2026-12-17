@@ -26,9 +26,13 @@ def _now() -> datetime:
 
 
 def product_dict(p: Product) -> dict:
+    from app.services.profile_readiness import assess_profile
+
+    profile = json.loads(p.profile_json or "{}")
     return {"id": p.id, "name": p.name, "sku": p.sku, "ring_id": p.ring_id,
-            "profile_version": p.profile_version, "profile": json.loads(p.profile_json or "{}"),
-            "calibration_status": p.calibration_status, "active": p.active}
+            "profile_version": p.profile_version, "profile": profile,
+            "calibration_status": p.calibration_status, "active": p.active,
+            "readiness": assess_profile(profile)}
 
 
 def profile_snapshot(p: Product) -> tuple[str, str]:
@@ -399,7 +403,16 @@ class PackPilotService:
         if self.source == "hardware":
             # Firmware must acknowledge the exact snapshot before starting
             from app.schemas.protocol import SetProfileCommand
+            from app.services.profile_readiness import assess_profile
 
+            check = assess_profile(dict(snap.get("profile") or {}))
+            if not check["ready"]:
+                with self.Session() as s:
+                    b = s.get(Batch, batch_id)
+                    if b:
+                        b.result = "CREATED"
+                        s.commit()
+                raise ValueError(f"profile_not_measured:missing={','.join(check['missing'])}")
             profile = dict(snap.get("profile") or {})
             profile.update({"id": pid, "profile_id": pid, "profile_version": snap.get("profile_version"),
                             "sku": snap.get("sku"), "ring_id": snap.get("ring_id")})
@@ -476,6 +489,43 @@ class PackPilotService:
             s.commit()
         self._start_driver(batch_id)
         return self.get_batch(batch_id)
+
+    def commission_product(self, product_id: int, technician: str, evidence_note: str, confirmed: bool) -> dict:
+        """Mark a profile READY only with measured values + explicit confirmation."""
+        from app.services.profile_readiness import assess_profile
+
+        if not confirmed:
+            raise ValueError("technician_confirmation_required")
+        if not technician.strip() or not evidence_note.strip():
+            raise ValueError("commissioning_evidence_required")
+        with self.Session() as s:
+            p = s.get(Product, product_id)
+            if p is None:
+                raise LookupError("product_not_found")
+            profile = json.loads(p.profile_json or "{}")
+            check = assess_profile(profile)
+            if not check["ready"]:
+                raise ValueError(f"profile_not_measured:missing={','.join(check['missing'])}:invalid={','.join(check['invalid'])}")
+            profile["commissioned_at"] = _now().isoformat()
+            profile["commissioned_by"] = technician
+            profile["commissioning_evidence"] = evidence_note
+            p.profile_json = json.dumps(profile)
+            p.calibration_status = "READY"
+            s.commit()
+            s.refresh(p)
+            return product_dict(p)
+
+    def diagnostics(self) -> dict:
+        snap = self.snapshot()
+        link = getattr(self.transport, "link", None)
+        snap["diagnostics"] = {
+            "disconnect_reason": getattr(link, "disconnect_reason", None),
+            "serial_errors": list(getattr(link, "serial_errors", []) or [])[-10:],
+            "link_protocol_warnings": list(getattr(link, "protocol_warnings", []) or [])[-10:],
+            "heartbeat_age_s": link.heartbeat_age_s() if link is not None else None,
+            "session_id": self.session_id,
+        }
+        return snap
 
     # -- queries --
     def list_products(self) -> list[dict]:
