@@ -1,10 +1,14 @@
 # PackPilot-Teach
 
 Local-first operator dashboard for a tabletop automated fastener dispensing
-machine (8-pocket indexed wheel, M3 hex nut first product). Phase 1 is a
-**simulator-first MVP**: no physical hardware is connected. Every batch is
-labelled `SIMULATOR` and stored with source `simulator`. Hardware (ESP32-C3 /
-PySerial) arrives in Phase 2 and is explicitly unavailable in Phase 1.
+machine (8-pocket indexed wheel, M3 hex nut first product). Phase 1 was a
+**simulator-first MVP**. Phase 2 (software) adds an explicit Hardware source:
+PySerial USB connection (115200 baud) to an ESP32-C3 speaking the same
+protocol v1, selected in the dashboard — it never switches automatically.
+Simulator batches are labelled `SIMULATOR` / source `simulator`; hardware
+batches use source `hardware` and require a commissioned (`READY`) profile
+built from measured values. Physical commissioning needs the real board and
+a verified pin map; no GPIO or calibration values are bundled.
 
 ## Stack
 React + Vite + TypeScript + Tailwind (frontend) · FastAPI + Pydantic +

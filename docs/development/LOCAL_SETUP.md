@@ -1,7 +1,10 @@
-# Local Setup — PackPilot-Teach (Phase 1)
+# Local Setup — PackPilot-Teach (Phase 2 software)
 
-> Physical hardware is **not** implemented in Phase 1. Simulator only.
-> Hardware mode returns `HARDWARE_NOT_AVAILABLE_IN_PHASE_1`.
+> Phase 2 software adds a PySerial hardware mode (USB serial, 115200 baud)
+> alongside the Phase 1 simulator. Physical commissioning still requires
+> the real GLYPH C3 board, a verified pin map, and measured calibration
+> values — none are bundled or invented here. Without a commissioned
+> (`READY`) profile, hardware batches are blocked.
 
 ## Prerequisites (tested versions)
 - Python 3.14.10 (3.12+ should work)
@@ -49,6 +52,26 @@ Two-terminal alternative: `scripts/dev.ps1` (Windows) or `scripts/dev.sh`.
 6. Confirm gate closed; the final pending item drains; only then PASS shows.
 7. Check the record in **Recent Batches** (source `SIMULATOR`).
 
+## Hardware mode (Phase 2)
+1. In the header, switch the source selector to **Hardware** (never switches
+   automatically; disconnect the simulator first if it is connected).
+2. Pick the ESP32-C3 serial port explicitly and **Connect hardware**.
+   Controls stay disabled until `HELLO` is ACKed and `DEVICE_READY` arrives.
+   `GET /api/device/ports` lists ports; `GET /api/device/diagnostics` shows
+   identity, heartbeat age, disconnect reason, and serial/protocol errors.
+3. Commission the M3 profile in **Run Batch → Hardware commissioning**:
+   enter only measured values (unset = `NOT MEASURED`), save, then mark
+   READY with technician name + bench-log evidence + explicit confirmation.
+   A `SIMULATION_ONLY` profile cannot start a hardware batch.
+4. Run the batch exactly like the simulator flow. Hardware batches are
+   stored with source `hardware`, lot prefix `HW-`, and an immutable
+   profile snapshot/hash. USB disconnect mid-batch marks the batch
+   `CONNECTION_LOST` (unresolved) — never PASS, never auto-resumed.
+
+Software is testable without a board: `backend/tests/` drives the full
+hardware path through a deterministic fake serial device
+(`app/simulator/fake_serial.py`) speaking protocol v1.
+
 ## Fault scenarios (Simulator tools, applied on next connect)
 `normal`, `empty_pocket`, `feeler_trip`, `no_exit`, `extra_exit`,
 `home_timeout`, `home_drift`, `final_drain_timeout`.
@@ -66,8 +89,10 @@ Or `scripts/test.ps1` / `scripts/test.sh`.
 - Default location: `backend/data/packpilot.db` (SQLite; override with
   `PACKPILOT_DB_PATH`, see `backend/.env.example`).
 - Tables: `products`, `batches`, `item_events`, `device_events`,
-  `fault_events`, `app_settings`. Batch source is always `simulator` in
-  Phase 1.
+  `fault_events`, `app_settings`. Batch source is `simulator` or
+  `hardware`. Phase 2 migration (schema v2) is additive: it adds
+  `batches.profile_snapshot`/`profile_hash` and a unique SKU index in
+  place — existing databases and batches are preserved.
 - Safe reset: stop the backend, delete `backend/data/packpilot.db`, restart;
   the schema and the simulation-only M3 profile are recreated. This deletes
   all local batch history.
