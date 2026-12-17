@@ -31,7 +31,19 @@ export function App() {
   const [backendOk, setBackendOk] = useState(false)
   const [scenario, setScenario] = useState<string>('normal')
   const [toolsOpen, setToolsOpen] = useState(false)
+  const [sourceMode, setSourceMode] = useState<'simulator' | 'hardware'>('simulator')
+  const [ports, setPorts] = useState<{ port: string; description: string }[]>([])
+  const [selectedPort, setSelectedPort] = useState('')
   const wsRef = useRef<WebSocket | null>(null)
+
+  const loadPorts = useCallback(async () => {
+    try {
+      const r = await api.ports()
+      setPorts(r.ports)
+      if (r.ports.length && !selectedPort) setSelectedPort(r.ports[0].port)
+    } catch { /* backend may be down; keep empty list */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const refresh = useCallback(async () => {
     try {
@@ -104,11 +116,13 @@ export function App() {
             </button>
           ))}
         </nav>
+        {sourceMode === 'simulator' && (<>
         <button type="button" onClick={() => setToolsOpen((v) => !v)} aria-expanded={toolsOpen}
           className="mt-4 flex items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-slate-700">
           <Wrench size={16} aria-hidden /> Simulator tools
         </button>
-        {toolsOpen && (
+        </>)}
+        {toolsOpen && sourceMode === 'simulator' && (
           <div className="mt-2 rounded bg-slate-800 p-3 text-sm" aria-label="Simulator tools">
             <label className="block">Fault scenario
               <select aria-label="Fault scenario" value={scenario} onChange={(e) => setScenario(e.target.value)}
@@ -128,18 +142,43 @@ export function App() {
             )}
           </div>
         )}
-        <p className="mt-auto text-[11px] text-slate-400">Hardware: Coming in Phase 2 (not selectable)</p>
+        <p className="mt-auto text-[11px] text-slate-400">Phase 2: simulator or USB hardware (explicit selection, never auto-switches)</p>
       </aside>
 
       <div className="flex-1 min-w-0">
         <header className="flex flex-wrap items-center gap-3 border-b bg-white px-6 py-3">
           <StatusBadge value={snapshot?.state ?? 'DISCONNECTED'} />
-          <span className="text-sm">{connected ? 'Simulator connected' : 'Simulator disconnected'}</span>
-          <span className="ml-auto flex gap-2">
+          <span className="text-sm">{connected ? `${sourceMode === 'hardware' ? 'Hardware' : 'Simulator'} connected` : 'Not connected'}</span>
+          {snapshot?.device_id && <span className="text-xs text-slate-600">Device: {snapshot.device_id} · FW {snapshot.fw ?? '—'} · Port {snapshot.port ?? selectedPort ?? '—'}{snapshot.heartbeat_healthy != null ? ` · Heartbeat ${snapshot.heartbeat_healthy ? 'OK' : 'STALE'}` : ''}</span>}
+          <span className="ml-auto flex flex-wrap items-center gap-2">
+            <span role="group" aria-label="Device source">
+              <button type="button" disabled={connected || pending !== null} onClick={() => setSourceMode('simulator')}
+                className={`rounded-l px-3 py-1.5 text-sm font-semibold disabled:opacity-40 ${sourceMode === 'simulator' ? 'bg-teal-700 text-white' : 'bg-slate-200'}`}>Simulator</button>
+              <button type="button" disabled={connected || pending !== null}
+                onClick={() => { setSourceMode('hardware'); void loadPorts() }}
+                className={`rounded-r px-3 py-1.5 text-sm font-semibold disabled:opacity-40 ${sourceMode === 'hardware' ? 'bg-teal-700 text-white' : 'bg-slate-200'}`}>Hardware</button>
+            </span>
+            {sourceMode === 'hardware' && !connected && (
+              <>
+                <select aria-label="Serial port" value={selectedPort} onChange={(e) => setSelectedPort(e.target.value)}
+                  className="rounded border border-slate-300 px-2 py-1.5 text-sm">
+                  <option value="">Select serial port…</option>
+                  {ports.map((p) => <option key={p.port} value={p.port}>{p.port} — {p.description}</option>)}
+                </select>
+                <button type="button" disabled={pending !== null} onClick={() => void loadPorts()}
+                  className="rounded bg-slate-200 px-2 py-1.5 text-sm font-semibold disabled:opacity-40">Refresh ports</button>
+              </>
+            )}
             {!connected ? (
-              <button type="button" disabled={pending !== null}
-                onClick={() => void runAction('connect', () => api.connect(scenario))}
-                className="rounded bg-teal-700 px-4 py-1.5 font-semibold text-white disabled:opacity-40">Connect simulator</button>
+              sourceMode === 'simulator' ? (
+                <button type="button" disabled={pending !== null}
+                  onClick={() => void runAction('connect', () => api.connect(scenario))}
+                  className="rounded bg-teal-700 px-4 py-1.5 font-semibold text-white disabled:opacity-40">Connect simulator</button>
+              ) : (
+                <button type="button" disabled={pending !== null || !selectedPort}
+                  onClick={() => void runAction('connect-hw', () => api.connectHardware(selectedPort))}
+                  className="rounded bg-teal-700 px-4 py-1.5 font-semibold text-white disabled:opacity-40">Connect hardware</button>
+              )
             ) : (
               <button type="button" disabled={pending !== null}
                 onClick={() => void runAction('disconnect', api.disconnect)}
@@ -147,9 +186,19 @@ export function App() {
             )}
           </span>
         </header>
-        <div role="status" className="mx-6 mt-4 rounded border border-amber-500 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900">
-          SIMULATOR MODE — NOT CONNECTED TO PHYSICAL HARDWARE
-        </div>
+        {sourceMode === 'simulator' ? (
+          <div role="status" className="mx-6 mt-4 rounded border border-amber-500 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900">
+            SIMULATOR MODE — NOT CONNECTED TO PHYSICAL HARDWARE
+          </div>
+        ) : connected ? (
+          <div role="status" className="mx-6 mt-4 rounded border border-teal-600 bg-teal-50 px-4 py-2 text-sm font-semibold text-teal-900">
+            HARDWARE MODE — CONNECTED TO PHYSICAL DEVICE VIA {snapshot?.port ?? selectedPort}
+          </div>
+        ) : (
+          <div role="status" className="mx-6 mt-4 rounded border border-slate-400 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-800">
+            HARDWARE MODE — NOT CONNECTED (select a serial port and connect; controls stay disabled until DEVICE_READY)
+          </div>
+        )}
         {error && <p role="alert" className="mx-6 mt-3 rounded border border-red-500 bg-red-50 px-4 py-2 text-sm text-red-900">{error}</p>}
         {!backendOk && <p role="alert" className="mx-6 mt-3 rounded border border-red-500 bg-red-50 px-4 py-2 text-sm text-red-900">Backend unavailable — start the FastAPI backend, then this page will reconnect.</p>}
         <main className="p-6">
@@ -157,7 +206,8 @@ export function App() {
           {page === 'run' && (
             <RunBatch snapshot={snapshot} products={products} batch={batch} setBatch={setBatch}
               actions={{ create: api.createBatch, gateOpen: api.gateOpen, begin: api.begin, gateClosed: api.gateClosed, stop: api.stop }}
-              onHome={async () => { await api.home() }} pending={pending} runAction={runAction} />
+              onHome={async () => { await api.home() }} pending={pending} runAction={runAction}
+              onSaveProfile={api.updateProfile} onCommission={api.commission} />
           )}
           {page === 'live' && <LiveState snapshot={snapshot} events={events} />}
           {page === 'batches' && <RecentBatches batches={batches} />}

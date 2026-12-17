@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Batch, Product, Snapshot } from '../../types/api'
 import { StatusBadge } from '../../components/StatusBadge'
+import { Commissioning } from '../products/Commissioning'
 
 export interface RunActions {
   create: (productId: number, target: number) => Promise<Batch>
@@ -19,9 +20,12 @@ interface Props {
   onHome: () => Promise<void>
   pending: string | null
   runAction: (name: string, fn: () => Promise<unknown>) => Promise<void>
+  onSaveProfile?: (id: number, profile: Record<string, unknown>) => Promise<Product>
+  onCommission?: (id: number, technician: string, evidence: string, confirmed: boolean) => Promise<Product>
 }
 
-export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome, pending, runAction }: Props) {
+export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome, pending, runAction, onSaveProfile, onCommission }: Props) {
+  const sourceLabel = (snapshot?.source ?? 'simulator').toUpperCase()
   const [productId, setProductId] = useState<number>(1)
   const [target, setTarget] = useState<string>('5')
   const targetNum = Number(target)
@@ -39,14 +43,14 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
   return (
     <div>
       <h1 className="text-2xl font-bold">Run Batch</h1>
-      <p className="mt-1 text-sm text-slate-600">Source: <strong>SIMULATOR</strong> · Hardware coming in Phase 2</p>
+      <p className="mt-1 text-sm text-slate-600">Source: <strong>{sourceLabel}</strong>{snapshot?.source === 'hardware' && !snapshot.connected ? ' · NOT CONNECTED — controls disabled until DEVICE_READY' : ''}</p>
 
       <section className="mt-5 rounded bg-white p-5 shadow-sm" aria-label="Setup">
         <div className="grid gap-4 sm:grid-cols-3">
-          <label className="block text-sm font-medium">Product (simulation profile)
+          <label className="block text-sm font-medium">Product profile
             <select aria-label="Product" value={productId} onChange={(e) => setProductId(Number(e.target.value))}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2" disabled={Boolean(batch)}>
-              {products.map((p) => <option key={p.id} value={p.id}>{p.name} — SIMULATION ONLY</option>)}
+              {products.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.calibration_status} (v{p.profile_version})</option>)}
             </select>
           </label>
           <label className="block text-sm font-medium">Target quantity
@@ -83,7 +87,7 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
                 onClick={() => void runAction('stop', async () => { setBatch(await actions.stop(displayed.id)) })}
                 className="rounded bg-red-700 px-3 py-1.5 font-semibold text-white disabled:opacity-40">Safe stop</button>
             )}
-            {displayed && ['PASS', 'REJECT', 'ABORTED', 'INCONSISTENT', 'FAULT'].includes(result) && (
+            {displayed && ['PASS', 'REJECT', 'ABORTED', 'INCONSISTENT', 'FAULT', 'CONNECTION_LOST'].includes(result) && (
               <button type="button" onClick={() => setBatch(null)}
                 className="rounded bg-slate-600 px-3 py-1.5 font-semibold text-white">New batch setup</button>
             )}
@@ -91,13 +95,17 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
         </ol>
         {pending && <p className="mt-3 text-sm text-slate-600" role="status">Command pending: {pending}…</p>}
       </section>
+      {onSaveProfile && onCommission && (
+        <Commissioning product={products.find((p) => p.id === productId)} pending={pending}
+          runAction={runAction} onSaveProfile={onSaveProfile} onCommission={onCommission} />
+      )}
 
       {displayed && (
         <section className="mt-5 rounded bg-white p-5 shadow-sm" aria-label="Live progress">
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="font-bold">{displayed.lot_number}</h2>
             <StatusBadge value={result} />
-            <span className="text-xs font-bold text-amber-700">SIMULATOR</span>
+            <span className="text-xs font-bold text-amber-700">{displayed.source.toUpperCase()}</span>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4 text-center">
             <Counter label="Inspected" value={displayed.inspected_count} />
@@ -116,6 +124,9 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
           )}
           {result === 'DRAINING' && <p role="status" className="mt-4 font-semibold text-amber-800">DRAINING — waiting for final pending item exit…</p>}
           {result === 'PASS' && <p role="status" className="mt-4 font-bold text-green-800">PASS — validated after final drain (inspected = exits = target, in flight 0).</p>}
+          {result === 'CONNECTION_LOST' && (
+            <p role="alert" className="mt-4 font-semibold text-red-800">CONNECTION LOST — batch unresolved. Do not resume automatically; reconcile with the device and operator first.</p>
+          )}
           {['REJECT', 'INCONSISTENT', 'FAULT', 'PAUSED', 'ABORTED'].includes(result) && (
             <p role="alert" className="mt-4 font-semibold text-red-800">{result}: {displayed.reject_reason ?? 'batch did not pass'} — no automatic restart. Use Reset in Simulator Tools if eligible, then re-home.</p>
           )}

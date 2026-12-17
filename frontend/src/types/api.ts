@@ -1,10 +1,12 @@
 export interface Product {
   id: number; name: string; sku: string; ring_id: string; profile_version: number
   profile: Record<string, unknown>; calibration_status: string; active: boolean
+  readiness?: { ready: boolean; missing: string[]; invalid: string[]; status: string }
 }
 
 export interface Batch {
   id: number; lot_number: string; product_id: number; profile_version: number
+  profile_snapshot?: Record<string, unknown>; profile_hash?: string | null
   target: number; inspected_count: number; exit_count: number; in_flight: number
   result: string; reject_reason: string | null; source: string; scenario: string
   started_at: string | null; ended_at: string | null; duration_ms: number | null
@@ -16,6 +18,15 @@ export interface Snapshot {
   type: string; source: string; connected: boolean; state: string; scenario: string
   pocket: number | null; homed: boolean; inspected: number; exits: number
   in_flight: number; batch: Batch | null; protocol_warnings: string[]
+  device_id?: string | null; fw?: string | null; board?: string | null
+  hardware_revision?: string | null; protocol_version?: number | null
+  capabilities?: string[]; port?: string | null; baud?: number
+  heartbeat_healthy?: boolean | null
+}
+
+export interface SerialPortInfo {
+  port: string; description: string; vid: number | null; pid: number | null
+  serial_number: string; manufacturer: string
 }
 
 export interface BatchEvents {

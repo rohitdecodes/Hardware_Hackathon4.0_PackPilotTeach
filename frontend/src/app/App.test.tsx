@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { App } from './App'
 import { RunBatch } from '../features/batches/RunBatch'
 import type { Batch } from '../types/api'
@@ -16,6 +16,15 @@ test('renders simulator banner and connection status', () => {
   expect(screen.getByText(/SIMULATOR MODE/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Connect simulator/ })).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+})
+
+test('hardware source requires explicit port selection', () => {
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: 'Hardware' }))
+  expect(screen.getByText(/HARDWARE MODE — NOT CONNECTED/)).toBeInTheDocument()
+  expect(screen.getByLabelText('Serial port')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Connect hardware/ })).toBeDisabled()
+  expect(screen.queryByText(/Simulator tools/)).not.toBeInTheDocument()
 })
 
 test('start remains disabled until prerequisites satisfied', () => {
