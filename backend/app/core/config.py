@@ -11,6 +11,8 @@ class Settings:
     host = os.getenv("PACKPILOT_HOST", "127.0.0.1")
     port = int(os.getenv("PACKPILOT_PORT", "8000"))
     sim_delay_ms = int(os.getenv("PACKPILOT_SIM_DELAY_MS", "350"))
+    serial_baud = int(os.getenv("PACKPILOT_SERIAL_BAUD", "115200"))
+    serial_port = os.getenv("PACKPILOT_SERIAL_PORT", "")
 
     @property
     def db_path(self) -> Path:
