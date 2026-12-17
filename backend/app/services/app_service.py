@@ -29,11 +29,14 @@ def _now() -> datetime:
 def product_dict(p: Product) -> dict:
     from app.services.profile_readiness import assess_profile
 
+    from app.services.profile_readiness import assess_sort_profile
+
     profile = json.loads(p.profile_json or "{}")
     return {"id": p.id, "name": p.name, "sku": p.sku, "ring_id": p.ring_id,
             "profile_version": p.profile_version, "profile": profile,
             "calibration_status": p.calibration_status, "active": p.active,
-            "readiness": assess_profile(profile)}
+            "readiness": assess_profile(profile),
+            "sort_readiness": assess_sort_profile(profile)}
 
 
 def profile_snapshot(p: Product) -> tuple[str, str]:

@@ -36,3 +36,33 @@ def assess_profile(profile: dict) -> dict:
     ready = not missing and not invalid
     return {"ready": ready, "missing": missing, "invalid": invalid,
             "status": "READY" if ready else "NOT_MEASURED"}
+
+
+SORT_REQUIRED_FIELDS = ["sort_pass_pulse_us", "sort_reject_pulse_us", "sort_settle_ms"]
+
+
+def assess_sort_profile(profile: dict) -> dict:
+    """Sorting readiness: measured servo values only, never guessed.
+
+    Missing/unmeasured servo values block hardware automatic sorting.
+    Simulator measurements can never satisfy this gate for hardware.
+    """
+    missing: list[str] = []
+    invalid: list[str] = []
+    if not profile.get("sort_enabled"):
+        return {"ready": False, "missing": ["sort_enabled"], "invalid": invalid,
+                "status": "NOT_MEASURED", "sort_enabled": False}
+    for f in SORT_REQUIRED_FIELDS:
+        if profile.get(f) is None:
+            missing.append(f)
+    def num(name):
+        v = profile.get(name)
+        return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    for f in SORT_REQUIRED_FIELDS:
+        if profile.get(f) is not None and not (num(f) and num(f) > 0):
+            invalid.append(f)
+    if profile.get("sort_pass_pulse_us") is not None and profile.get("sort_pass_pulse_us") == profile.get("sort_reject_pulse_us"):
+        invalid.append("sort_positions_must_differ")
+    ready = not missing and not invalid
+    return {"ready": ready, "missing": missing, "invalid": invalid,
+            "status": "READY" if ready else "NOT_MEASURED", "sort_enabled": True}

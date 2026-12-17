@@ -4,7 +4,18 @@ import type { Product } from '../../types/api'
 const NUM_FIELDS = [
   'steps_per_rev', 'index_settle_ms', 'ir2_min_pulse_ms',
   'ir2_max_pulse_ms', 'exit_timeout_ms', 'max_empty_run',
+  'sort_pass_pulse_us', 'sort_reject_pulse_us', 'sort_safe_pulse_us',
+  'sort_pwm_hz', 'sort_settle_ms', 'sort_clear_ms',
 ] as const
+
+const TEACH_STEPS = [
+  '1. Home / steps per revolution (≥3 measurements, record spread)',
+  '2. Index settle time', '3. IR1 empty vs present separation',
+  '4. IR2 pulse range and exit timeout', '5. Feeler single vs double (REJECT only if safely divertible, approved)',
+  '6. Servo PASS position (measured pulse)', '7. Servo REJECT position (measured pulse)',
+  '8. Servo settle / clear timing', '9. Sorting validation with known samples',
+  '10. Review evidence', '11. Save new immutable profile version',
+]
 
 interface Props {
   product: Product | undefined
@@ -20,7 +31,9 @@ export function Commissioning({ product, pending, runAction, onSaveProfile, onCo
   const [technician, setTechnician] = useState('')
   const [evidence, setEvidence] = useState('')
   const [confirmed, setConfirmed] = useState(false)
+  const [sortEnabled, setSortEnabled] = useState(false)
 
+  useEffect(() => { setSortEnabled(Boolean(product?.profile.sort_enabled)) }, [product])
   useEffect(() => {
     const next: Record<string, string> = {}
     for (const f of NUM_FIELDS) {
@@ -32,22 +45,35 @@ export function Commissioning({ product, pending, runAction, onSaveProfile, onCo
 
   if (!product) return null
   const missing = product.readiness?.missing ?? []
+  const sortMissing = product.sort_readiness?.missing ?? []
   const buildProfile = (): Record<string, unknown> => {
     const profile: Record<string, unknown> = { ...product.profile }
     for (const f of NUM_FIELDS) profile[f] = values[f] === '' ? null : Number(values[f])
     profile.ir1_active_level = true
     profile.feeler_active_level = true
+    profile.sort_enabled = sortEnabled
+    profile.sorter_type = 'Y_DIVERTER'
+    profile.sort_calibration_status = sortMissing.length === 0 && sortEnabled ? 'MEASURED' : 'NOT_MEASURED'
     return profile
   }
 
   return (
     <section className="mt-5 rounded bg-white p-5 shadow-sm" aria-label="Hardware commissioning">
-      <h2 className="font-bold">Hardware commissioning (minimal, Phase 2)</h2>
+      <h2 className="font-bold">Teach wizard / commissioning</h2>
       <p className="mt-1 text-sm text-slate-600">
         Enter only values measured on the real machine. Unset fields show NOT MEASURED.
-        Status: <strong>{product.calibration_status}</strong>
-        {missing.length > 0 && <> · Missing: {missing.join(', ')}</>}
+        Simulator measurements cannot mark a physical profile READY.
+        Status: <strong>{product.calibration_status}</strong> · Sorting: <strong>{product.sort_readiness?.status ?? 'NOT_MEASURED'}</strong>
+        {missing.length > 0 && <> · Missing motion/sensor: {missing.join(', ')}</>}
+        {sortMissing.length > 0 && <> · Missing servo: {sortMissing.join(', ')}</>}
       </p>
+      <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-700">
+        {TEACH_STEPS.map((s) => <li key={s}>{s.replace(/^\d+\.\s*/, '')}</li>)}
+      </ol>
+      <label className="mt-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={sortEnabled} onChange={(e) => setSortEnabled(e.target.checked)} />
+        Automatic sorting enabled (Y-diverter) — hardware sorting stays blocked until servo PASS/REJECT pulses and settle time are measured
+      </label>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         {NUM_FIELDS.map((f) => (
           <label key={f} className="block text-sm">{f}

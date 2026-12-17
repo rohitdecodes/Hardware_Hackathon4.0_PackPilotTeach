@@ -2,6 +2,7 @@ export interface Product {
   id: number; name: string; sku: string; ring_id: string; profile_version: number
   profile: Record<string, unknown>; calibration_status: string; active: boolean
   readiness?: { ready: boolean; missing: string[]; invalid: string[]; status: string }
+  sort_readiness?: { ready: boolean; missing: string[]; invalid: string[]; status: string; sort_enabled?: boolean }
 }
 
 export interface Batch {
