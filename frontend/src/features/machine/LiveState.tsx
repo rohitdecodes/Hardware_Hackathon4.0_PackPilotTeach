@@ -24,12 +24,22 @@ export function LiveState({ snapshot, events }: Props) {
         <div>Source: <strong>{(snapshot?.source ?? 'simulator').toUpperCase()}</strong></div>
         <div>State age: <strong>{snapshot?.connected ? 'live' : 'stale / disconnected'}</strong></div>
       </dl>
-      <section aria-label="Pocket wheel (simulated)" className="mt-5 flex flex-wrap gap-2">
-        {pockets.map((p) => (
-          <div key={p} className={`flex h-16 w-16 items-center justify-center rounded-full border-2 font-bold ${snapshot?.pocket === p ? 'border-teal-700 bg-teal-100' : 'border-slate-300 bg-white'}`}>
-            P{p}
-          </div>
-        ))}
+      <section aria-label="Pocket wheel" className="mt-5 flex flex-wrap gap-2">
+        {pockets.map((p) => {
+          const item = [...(snapshot?.items ?? [])].reverse().find((i) => i.pocket === p)
+          return (
+            <div key={p} className={`flex h-20 w-20 flex-col items-center justify-center rounded-full border-2 text-center font-bold ${snapshot?.pocket === p ? 'border-teal-700 bg-teal-100' : 'border-slate-300 bg-white'}`}>
+              <span>P{p + 1}</span>
+              {item && <span className="text-[10px] font-semibold">{item.classification ?? 'inspected'} · {item.route ?? 'no route'} · {item.exit_detected ? 'exited' : 'pending'}</span>}
+            </div>
+          )
+        })}
+      </section>
+      <section aria-label="Sorting diagnostics" className="mt-5 rounded bg-white p-4 shadow-sm text-sm">
+        <h2 className="font-bold">Sorting / diagnostics ({(snapshot?.source ?? 'simulator').toUpperCase()})</h2>
+        <p className="mt-2">PASS routes: <strong>{snapshot?.pass_count ?? 0}</strong> · REJECT routes: <strong>{snapshot?.reject_count ?? 0}</strong> · Unknown: <strong>{snapshot?.unknown_count ?? 0}</strong> · Capabilities: <strong>{(snapshot?.capabilities ?? []).join(', ') || '—'}</strong></p>
+        <p>Servo route commanded/settled is device-reported state, not physical position feedback. Destination is confirmed only with a downstream sensor.</p>
+        <p>IR1, IR2, home and feeler states are reported via the event feed / SENSOR_RAW events below; stale telemetry is shown when disconnected.</p>
       </section>
       <section aria-label="Simulated sensors" className="mt-5 grid gap-3 sm:grid-cols-4">
         {['IR1 (inspect, simulated)', 'IR2 (exit, simulated)', 'Home switch (simulated)', 'Feeler (simulated)'].map((s) => (

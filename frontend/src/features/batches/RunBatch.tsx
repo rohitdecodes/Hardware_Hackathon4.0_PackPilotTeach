@@ -53,8 +53,8 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
               {products.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.calibration_status} (v{p.profile_version})</option>)}
             </select>
           </label>
-          <label className="block text-sm font-medium">Target quantity
-            <input aria-label="Target quantity" type="number" min={1} value={target}
+          <label className="block text-sm font-medium">Items to process (Inspection target)
+            <input aria-label="Items to process" type="number" min={1} value={target}
               onChange={(e) => setTarget(e.target.value)} disabled={Boolean(batch)}
               className="mt-1 w-full rounded border border-slate-300 px-3 py-2" />
           </label>
@@ -110,9 +110,26 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
           <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4 text-center">
             <Counter label="Inspected" value={displayed.inspected_count} />
             <Counter label="Exited" value={displayed.exit_count} />
-            <Counter label="Target" value={displayed.target} />
+            <Counter label="Items to process" value={displayed.target} />
             <Counter label="In flight" value={displayed.in_flight} />
+            <Counter label="PASS (route commanded)" value={displayed.pass_count ?? snapshot?.pass_count ?? 0} />
+            <Counter label="REJECT (route commanded)" value={displayed.reject_count ?? snapshot?.reject_count ?? 0} />
+            <Counter label="Unknown" value={displayed.unknown_count ?? snapshot?.unknown_count ?? 0} />
+            <Counter label="Exit detected" value={displayed.exit_count} />
           </div>
+          <p className="mt-3 text-sm">Execution: <strong>{displayed.execution_status ?? 'UNRESOLVED'}</strong> · Quality: <strong>{displayed.quality_status ?? 'NOT_EVALUATED'}</strong>
+            {' '}· Route commanded and exit detected are recorded separately; bin destination is not confirmed without a downstream sensor.</p>
+          {(snapshot?.items?.length ?? 0) > 0 && (
+            <table className="mt-3 w-full text-left text-sm" aria-label="Item classifications">
+              <thead><tr><th className="p-2">Item</th><th className="p-2">Pocket</th><th className="p-2">Classification</th><th className="p-2">Reason</th><th className="p-2">Servo route (commanded)</th><th className="p-2">Exit</th></tr></thead>
+              <tbody>{snapshot!.items!.map((it) => (
+                <tr key={it.item_seq} className="border-t"><td className="p-2">#{it.item_seq}</td><td className="p-2">P{it.pocket + 1}</td>
+                  <td className="p-2">{it.classification ?? '—'}</td><td className="p-2">{it.classification_reason ?? '—'}</td>
+                  <td className="p-2">{it.route ?? '—'} {it.servo_state ? `(${it.servo_state})` : ''}</td>
+                  <td className="p-2">{it.exit_detected ? 'exit detected' : 'pending'}</td></tr>))}
+              </tbody>
+            </table>
+          )}
           {result === 'GATE_CLOSE_REQUIRED' && (
             <div role="alert" className="mt-5 rounded border-2 border-amber-600 bg-amber-50 p-4">
               <p className="font-bold text-amber-900">Physically close the hopper slide gate, then confirm.</p>
@@ -123,7 +140,7 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
             </div>
           )}
           {result === 'DRAINING' && <p role="status" className="mt-4 font-semibold text-amber-800">DRAINING — waiting for final pending item exit…</p>}
-          {result === 'PASS' && <p role="status" className="mt-4 font-bold text-green-800">PASS — validated after final drain (inspected = exits = target, in flight 0).</p>}
+          {result === 'PASS' && <p role="status" className="mt-4 font-bold text-green-800">{displayed.execution_status ?? 'COMPLETED'} — {displayed.pass_count ?? 0} PASS / {displayed.reject_count ?? 0} REJECT — {displayed.exit_count}/{displayed.target} items exited (route commanded; exit detected).</p>}
           {result === 'CONNECTION_LOST' && (
             <p role="alert" className="mt-4 font-semibold text-red-800">CONNECTION LOST — batch unresolved. Do not resume automatically; reconcile with the device and operator first.</p>
           )}
