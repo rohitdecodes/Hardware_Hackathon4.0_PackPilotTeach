@@ -477,6 +477,16 @@ class PackPilotService:
             from app.services.profile_readiness import assess_profile
 
             check = assess_profile(dict(snap.get("profile") or {}))
+            from app.services.profile_readiness import assess_sort_profile
+
+            sort_check = assess_sort_profile(dict(snap.get("profile") or {}))
+            if sort_check["sort_enabled"] and not sort_check["ready"]:
+                with self.Session() as s:
+                    b = s.get(Batch, batch_id)
+                    if b:
+                        b.result = "CREATED"
+                        s.commit()
+                raise ValueError(f"sort_profile_not_measured:missing={','.join(sort_check['missing'])}:invalid={','.join(sort_check['invalid'])}")
             if not check["ready"]:
                 with self.Session() as s:
                     b = s.get(Batch, batch_id)
