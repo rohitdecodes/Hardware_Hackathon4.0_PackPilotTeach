@@ -10,4 +10,5 @@ def test_health():
     assert r.status_code == 200
     body = r.json()
     assert body["status"] == "ok"
-    assert body["hardware"] == "not_implemented_phase_1"
+    assert body["hardware"] == "serial" and body["phase"] == 2
+    assert body["device_sources"] == ["simulator", "hardware"]

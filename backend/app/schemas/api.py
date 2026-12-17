@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field
 class ConnectRequest(BaseModel):
     mode: str = "simulator"
     scenario: str = "normal"
+    port: str | None = None
+    baud: int | None = Field(default=None, gt=0)
 
 
 class ProductCreate(BaseModel):

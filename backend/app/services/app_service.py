@@ -70,6 +70,11 @@ class PackPilotService:
         self.sim_delay_ms = settings.sim_delay_ms if sim_delay_ms is None else sim_delay_ms
         self.protocol_warnings: list[str] = []
         self._seen_device_seqs: set[int] = set()
+        self._last_source = "simulator"
+        self.selected_port: str | None = None
+        self.selected_baud: int = settings.serial_baud
+        # Test/commissioning injection point: callable(port, baud) -> HardwareTransport
+        self.hardware_factory = None
 
     # -- helpers --
     def _seq(self) -> int:
@@ -82,7 +87,7 @@ class PackPilotService:
 
     @property
     def source(self) -> str:
-        return self.transport.source if self.transport else "simulator"
+        return self.transport.source if self.transport else self._last_source
 
     def _view(self) -> DeviceStateView:
         return self.transport.state_view() if self.transport else DeviceStateView()
@@ -97,11 +102,20 @@ class PackPilotService:
         with self.Session() as s:
             b = s.scalar(select(Batch).where(Batch.result.in_(["RUNNING", "GATE_CLOSE_REQUIRED", "DRAINING", "PAUSED", "CREATED", "FAULT"])).order_by(Batch.id.desc()))
             active = batch_dict(b) if b else None
+        link = getattr(self.transport, "link", None)
         return {"type": "snapshot", "source": self.source, "connected": self.connected,
                 "state": self.device_state, "scenario": self.scenario,
                 "pocket": d.pocket if self.transport else None, "homed": d.homed if self.transport else False,
                 "inspected": d.inspected if self.transport else 0, "exits": d.exits if self.transport else 0,
                 "in_flight": d.in_flight if self.transport else 0, "batch": active,
+                "device_id": d.device_id if self.transport else None,
+                "fw": d.fw if self.transport else None,
+                "board": d.board if self.transport else None,
+                "hardware_revision": d.hardware_revision if self.transport else None,
+                "protocol_version": d.protocol_version if self.transport else None,
+                "capabilities": d.capabilities if self.transport else [],
+                "port": self.selected_port, "baud": self.selected_baud,
+                "heartbeat_healthy": link.heartbeat_healthy() if link is not None else None,
                 "protocol_warnings": self.protocol_warnings[-10:]}
 
     async def _broadcast_state(self) -> None:
@@ -180,27 +194,79 @@ class PackPilotService:
         )
 
     # -- device operations --
-    async def connect(self, mode: str, scenario: str) -> dict:
-        if mode != "simulator":
-            raise HardwareNotAvailableInPhase1("Hardware mode is not implemented in Phase 1")
+    def _make_hardware_transport(self, port: str | None, baud: int | None):
+        if self.hardware_factory is not None:
+            return self.hardware_factory(port, baud or settings.serial_baud)
+        if not port:
+            raise ValueError("serial_port_required_for_hardware")
+        from app.services.hardware import HardwareTransport
+        from app.services.pyserial_stream import PySerialStream
+        from app.services.serial_link import SerialConfig
+
+        cfg = SerialConfig(port=port, baud=baud or settings.serial_baud)
+        return HardwareTransport(PySerialStream(port, cfg.baud), cfg)
+
+    async def connect(self, mode: str, scenario: str = "normal", port: str | None = None,
+                      baud: int | None = None) -> dict:
+        if mode not in ("simulator", "hardware"):
+            raise ValueError(f"unknown mode: {mode}")
         if scenario not in SCENARIOS:
             raise ValueError(f"unknown scenario: {scenario}")
         if self.connected:
-            return self.snapshot()
-        self.scenario = scenario
+            if self.source == mode:
+                return self.snapshot()
+            raise RuntimeError("disconnect_current_source_first")  # never switch silently
+        self.scenario = scenario if mode == "simulator" else "normal"
+        self._last_source = mode
         self.session_id = uuid.uuid4().hex[:12]
         self._seen_device_seqs = set()
-        self.transport = SimulatorTransport(scenario=scenario)
-        events = await self.transport.connect()
-        self._process_events(events)
+        if mode == "simulator":
+            self.selected_port = None
+            self.transport = SimulatorTransport(scenario=scenario)
+            events = await self.transport.connect()
+            self._process_events(events)
+        else:
+            transport = self._make_hardware_transport(port, baud)
+            self.transport = transport
+            self.selected_port = port
+            if baud:
+                self.selected_baud = baud
+            self.session_id = getattr(transport, "session_id", self.session_id) or self.session_id
+            await transport.connect()
+            self.session_id = getattr(transport, "session_id", self.session_id) or self.session_id
+            # S4 handshake: HELLO -> ACK + DEVICE_READY, protocol v1 check
+            from app.schemas.protocol import HelloCommand
+
+            ack, events = await transport.send(HelloCommand(seq=self._seq()))
+            ready = [e for e in events if e.type == "DEVICE_READY"]
+            if not ack.ok or not ready:
+                await transport.disconnect()
+                self.transport = None
+                raise RuntimeError("hardware_handshake_failed")
+            if ready[0].protocol_version is not None and ready[0].protocol_version != 1:  # type: ignore[attr-defined]
+                await transport.disconnect()
+                self.transport = None
+                raise RuntimeError("protocol_version_mismatch")
+            self._process_events(events)
         await self._broadcast_state()
         return self.snapshot()
 
     async def disconnect(self) -> dict:
         await self._stop_driver()
+        # A live batch losing its device is unresolved, never PASS/resumed
+        with self.Session() as s:
+            b = s.scalar(select(Batch).where(
+                Batch.result.in_(["RUNNING", "GATE_CLOSE_REQUIRED", "DRAINING", "PAUSED"])
+            ).order_by(Batch.id.desc()))
+            if b is not None and self.connected:
+                b.result = "CONNECTION_LOST"
+                b.reject_reason = "UNRESOLVED_CONNECTION_LOST"
+                b.ended_at = _now()
+                s.commit()
         if self.transport:
             await self.transport.disconnect()
         self.transport = None
+        self.selected_port = None
         await self._broadcast_state()
         return self.snapshot()
 
@@ -283,11 +349,15 @@ class PackPilotService:
                 raise LookupError("product_not_found")
             if not p.active:
                 raise ValueError("product_inactive")
-            lot = lot_number or f"SIM-{uuid.uuid4().hex[:6].upper()}"
+            src = self.source
+            if src == "hardware" and p.calibration_status != "READY":
+                # SIMULATION_ONLY / NOT_CALIBRATED / INVALID / STALE never run hardware
+                raise ValueError(f"hardware_profile_not_ready:{p.calibration_status}")
+            lot = lot_number or f"{'HW' if src == 'hardware' else 'SIM'}-{uuid.uuid4().hex[:6].upper()}"
             snap, snap_hash = profile_snapshot(p)
             b = Batch(lot_number=lot, product_id=p.id, profile_version=p.profile_version,
                       profile_snapshot=snap, profile_hash=snap_hash, target=target,
-                      source="simulator", scenario=scenario, result="CREATED")
+                      source=src, scenario=scenario if src == "simulator" else "normal", result="CREATED")
             if gate_open_confirmed:
                 b.gate_open_confirmed_at = _now()
             s.add(b)
@@ -322,9 +392,20 @@ class PackPilotService:
             if b.gate_open_confirmed_at is None:
                 raise RuntimeError("gate_open_not_confirmed")
             lot, target, pid = b.lot_number, b.target, b.product_id
+            snap = json.loads(b.profile_snapshot or "{}")
             b.result = "RUNNING"
             b.started_at = _now()
             s.commit()
+        if self.source == "hardware":
+            # Firmware must acknowledge the exact snapshot before starting
+            from app.schemas.protocol import SetProfileCommand
+
+            profile = dict(snap.get("profile") or {})
+            profile.update({"id": pid, "profile_id": pid, "profile_version": snap.get("profile_version"),
+                            "sku": snap.get("sku"), "ring_id": snap.get("ring_id")})
+            ack, _ = await self._send(SetProfileCommand(seq=self._seq(), profile=profile), batch_id=batch_id)
+            if not ack.ok:
+                raise RuntimeError(ack.err or "set_profile_rejected")
         ack, _ = await self._send(BatchStartCommand(seq=self._seq(), batch=lot, target=target, profile_id=pid), batch_id=batch_id)
         if not ack.ok:
             with self.Session() as s:
@@ -356,6 +437,16 @@ class PackPilotService:
 
     async def stop_batch(self, batch_id: int) -> dict:
         await self._stop_driver()
+        lot = self.get_batch(batch_id)["lot_number"]
+        if self.transport and self.connected:
+            # Ask the device to stop at a safe boundary; local record is
+            # still marked ABORTED even if the device already stopped.
+            from app.schemas.protocol import BatchStopCommand
+
+            try:
+                await self._send(BatchStopCommand(seq=self._seq(), batch=lot), batch_id=batch_id)
+            except Exception:  # noqa: BLE001 - stop record must still persist
+                pass
         with self.Session() as s:
             b = s.get(Batch, batch_id)
             if b is None:

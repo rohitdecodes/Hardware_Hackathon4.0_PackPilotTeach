@@ -32,8 +32,8 @@ def health(req: Request):
         db = "ok"
     except Exception:
         db = "error"
-    return {"status": "ok", "version": "0.1.0", "database": db, "phase": 1,
-            "device_sources": ["simulator"], "hardware": "not_implemented_phase_1"}
+    return {"status": "ok", "version": "0.1.0", "database": db, "phase": 2,
+            "device_sources": ["simulator", "hardware"], "hardware": "serial"}
 
 
 @router.get("/device")
@@ -41,10 +41,17 @@ def device(req: Request):
     return svc(req).snapshot()
 
 
+@router.get("/device/ports")
+def device_ports(req: Request):
+    from app.services.pyserial_stream import list_serial_ports
+
+    return {"ports": list_serial_ports()}
+
+
 @router.post("/device/connect")
 async def connect(req: Request, body: ConnectRequest):
     try:
-        return await svc(req).connect(body.mode, body.scenario)
+        return await svc(req).connect(body.mode, body.scenario, port=body.port, baud=body.baud)
     except Exception as e:
         raise err(e) from e
 

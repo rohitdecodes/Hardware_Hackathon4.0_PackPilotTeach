@@ -30,9 +30,11 @@ def test_health_and_device(client):
     assert d["connected"] is False and d["state"] == "DISCONNECTED"
 
 
-def test_hardware_mode_rejected(client):
+def test_hardware_mode_requires_explicit_port(client):
+    # Phase 2: hardware exists, but never connects without a selected port
     r = client.post("/api/device/connect", json={"mode": "hardware", "scenario": "normal"})
-    assert r.status_code == 501
+    assert r.status_code == 422
+    assert client.get("/api/device").json()["connected"] is False
 
 
 def test_products_seed_simulation_only(client):
