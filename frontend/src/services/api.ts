@@ -1,0 +1,43 @@
+import type { Batch, BatchEvents, Product, Snapshot } from '../types/api'
+
+const BASE: string = import.meta.env.VITE_API_BASE ?? 'http://127.0.0.1:8000'
+export const WS_URL = BASE.replace(/^http/, 'ws') + '/ws'
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...init,
+  })
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const body: unknown = await res.json()
+      detail = JSON.stringify((body as { detail?: unknown }).detail ?? body)
+    } catch { /* keep statusText */ }
+    throw new Error(detail)
+  }
+  return (await res.json()) as T
+}
+
+const post = <T>(path: string, body?: unknown) =>
+  req<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined })
+
+export const api = {
+  health: () => req<{ status: string; database: string }>('/api/health'),
+  device: () => req<Snapshot>('/api/device'),
+  connect: (scenario: string) => post<Snapshot>('/api/device/connect', { mode: 'simulator', scenario }),
+  disconnect: () => post<Snapshot>('/api/device/disconnect'),
+  home: () => post<Snapshot>('/api/device/home'),
+  reset: () => post<Snapshot>('/api/device/reset'),
+  purge: () => post<Snapshot>('/api/device/purge'),
+  products: () => req<Product[]>('/api/products'),
+  batches: () => req<{ items: Batch[]; total: number }>('/api/batches?limit=50'),
+  summary: () => req<{ total: number; pass: number; reject: number; last_batch: Batch | null }>('/api/batches/summary'),
+  createBatch: (product_id: number, target: number) =>
+    post<Batch>('/api/batches/start', { product_id, target }),
+  gateOpen: (id: number) => post<Batch>(`/api/batches/${id}/gate-open-confirm`),
+  begin: (id: number) => post<Batch>(`/api/batches/${id}/begin`),
+  gateClosed: (id: number) => post<Batch>(`/api/batches/${id}/gate-closed-confirm`),
+  stop: (id: number) => post<Batch>(`/api/batches/${id}/stop`),
+  batchEvents: (id: number) => req<BatchEvents>(`/api/batches/${id}/events`),
+}
