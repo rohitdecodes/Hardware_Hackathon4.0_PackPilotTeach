@@ -37,7 +37,7 @@ ESP32-C3 firmware (Phase 2) use these exact models. Python implementation:
 ## Events (device → host)
 | Event | Fields (beyond `v,type,seq,t`) |
 |---|---|
-| `DEVICE_READY` | `fw`, `profile_id`, `state` |
+| `DEVICE_READY` | `fw`, `profile_id`, `state`; Phase 2 additive optional: `device_id`, `board`, `hardware_revision`, `protocol_version`, `capabilities[]` (omitting them remains valid v1) |
 | `STATE` | `state`, `batch?`, `pocket?` |
 | `HOME_STARTED` / `FAULT_RESET` | — |
 | `HOME_DONE` | `steps_per_rev?` (simulated in Phase 1, never physical calibration) |

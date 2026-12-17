@@ -164,6 +164,12 @@ class DeviceReadyEvent(EventBase):
     fw: str
     profile_id: int | None = None
     state: MachineState
+    # Phase 2 additive optional identity (v1-compatible; all optional)
+    device_id: str | None = None
+    board: str | None = None
+    hardware_revision: str | None = None
+    protocol_version: int | None = None
+    capabilities: list[str] = Field(default_factory=list)
 
 
 class StateEvent(EventBase):

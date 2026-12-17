@@ -32,6 +32,11 @@ class DeviceStateView:
     unresolved_fault: bool = False
     protocol_inconsistent: bool = False
     fw: str | None = None
+    device_id: str | None = None
+    board: str | None = None
+    hardware_revision: str | None = None
+    protocol_version: int | None = None
+    capabilities: list[str] = field(default_factory=list)
 
 
 class DeviceTransport(ABC):

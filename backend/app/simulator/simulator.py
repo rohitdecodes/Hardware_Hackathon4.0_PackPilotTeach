@@ -89,7 +89,9 @@ class SimulatorDevice:
         self.connected = True
         self.state = MachineState.READY
         seq, t = self._next()
-        return [DeviceReadyEvent(seq=seq, t=t, fw="sim-1.0.0", profile_id=self.profile_id, state=self.state)]
+        return [DeviceReadyEvent(seq=seq, t=t, fw="sim-1.0.0", profile_id=self.profile_id, state=self.state,
+                                 device_id="SIMULATOR", board="SIMULATOR", protocol_version=1,
+                                 capabilities=["simulator"])]
 
     def disconnect(self) -> None:
         self.connected = False
@@ -114,7 +116,9 @@ class SimulatorDevice:
 
     def _cmd_hello(self, cmd: Command):
         seq, t = self._next()
-        return self._ok(cmd, [DeviceReadyEvent(seq=seq, t=t, fw="sim-1.0.0", profile_id=self.profile_id, state=self.state)])
+        return self._ok(cmd, [DeviceReadyEvent(seq=seq, t=t, fw="sim-1.0.0", profile_id=self.profile_id, state=self.state,
+                                               device_id="SIMULATOR", board="SIMULATOR", protocol_version=1,
+                                               capabilities=["simulator"])])
 
     def _cmd_set_profile(self, cmd: Command):
         profile = getattr(cmd, "profile", {}) or {}
@@ -377,5 +381,6 @@ class SimulatorTransport(DeviceTransport):
             final_drain_completed=d.final_drain_completed,
             unresolved_fault=d.unresolved_fault,
             protocol_inconsistent=d.protocol_inconsistent,
-            fw="sim-1.0.0",
+            fw="sim-1.0.0", device_id="SIMULATOR", board="SIMULATOR",
+            protocol_version=1, capabilities=["simulator"],
         )
