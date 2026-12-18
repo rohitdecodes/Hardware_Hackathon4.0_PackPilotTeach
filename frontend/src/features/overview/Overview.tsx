@@ -1,5 +1,5 @@
 import { AlertOctagon, Cpu, DoorClosed, PlayCircle, Server, FlaskConical, Gauge, Package } from 'lucide-react'
-import type { Batch, Product, Snapshot } from '../../types/api'
+import type { Batch, BatchOutcomes, BatchSummary, Product, Snapshot } from '../../types/api'
 import { StatusBadge } from '../../components/StatusBadge'
 import { Button } from '../../components/ui/Button'
 import { Callout } from '../../components/ui/Callout'
@@ -15,7 +15,7 @@ interface Props {
   snapshot: Snapshot | null
   backendOk: boolean
   products: Product[]
-  summary: { total: number; pass: number; reject: number; last_batch: Batch | null } | null
+  summary: BatchSummary | null
   onGoRun: () => void
 }
 
@@ -71,8 +71,9 @@ export function Overview({ snapshot, backendOk, products, summary, onGoRun }: Pr
           </Panel>
 
           <Panel title="Batch records" description="Stored in the local database.">
-            {/* F6: label and counts kept verbatim until the separate correctness fix. */}
-            <Metric flush label="Completed / Pass / Reject" value={summary ? `${summary.total} / ${summary.pass} / ${summary.reject}` : '—'} />
+            {summary?.outcomes ? <BatchOutcomeCounts total={summary.total} o={summary.outcomes} /> : (
+              <Metric flush label="Completed batches" value="—" hint={summary ? 'Outcome counts not reported by the backend.' : undefined} />
+            )}
             <div className="mt-5 border-t border-line pt-5">
               <h3 className="text-helper font-medium text-ink-2">Last batch</h3>
               {last ? <LastBatch batch={last} /> : <p className="mt-1.5 text-card font-semibold text-ink">No batches yet</p>}
@@ -80,6 +81,37 @@ export function Overview({ snapshot, backendOk, products, summary, onGoRun }: Pr
           </Panel>
         </div>
       </section>
+    </div>
+  )
+}
+
+/**
+ * F6: counts come from the persisted execution / quality outcome. Only
+ * COMPLETED batches count as completed; in-progress, faulted, aborted and
+ * unresolved records are listed separately and never folded into it.
+ */
+function BatchOutcomeCounts({ total, o }: { total: number; o: BatchOutcomes }) {
+  const open: [string, number][] = [
+    ['In progress', o.in_progress], ['Not started', o.not_started],
+    ['FAULTED', o.faulted], ['ABORTED', o.aborted], ['UNRESOLVED', o.unresolved],
+  ]
+  return (
+    <div>
+      <Metric flush label="Completed batches" value={o.completed} hint={`of ${total} batch record${total === 1 ? '' : 's'}`} />
+      <StatGroup className={`mt-4 ${o.completed_not_evaluated > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+        <Metric label="ALL PASS" tone="ok" value={o.completed_all_pass} />
+        <Metric label="REJECTS PRESENT" tone="warn" value={o.completed_with_rejects} />
+        {o.completed_not_evaluated > 0 && <Metric label="NOT EVALUATED" tone="neutral" value={o.completed_not_evaluated} />}
+      </StatGroup>
+      <h3 className="mt-5 text-helper font-medium text-ink-2">Not completed</h3>
+      <dl aria-label="Not completed" className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-helper">
+        {open.map(([label, n]) => (
+          <div key={label} className="flex items-baseline justify-between gap-2">
+            <dt className="text-ink-2">{label}</dt>
+            <dd className={`tabular-nums ${n > 0 ? 'font-semibold text-ink' : 'text-ink-3'}`}>{n}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }

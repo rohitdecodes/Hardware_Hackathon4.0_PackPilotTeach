@@ -4,7 +4,7 @@ import {
   FlaskConical, Cpu, Unplug, Plug, RefreshCw, AlertTriangle, ServerOff,
 } from 'lucide-react'
 import { api, WS_URL } from '../services/api'
-import type { Batch, Product, Snapshot } from '../types/api'
+import type { Batch, BatchSummary, Product, Snapshot } from '../types/api'
 import { SCENARIOS } from '../types/api'
 import { Overview } from '../features/overview/Overview'
 import { RunBatch } from '../features/batches/RunBatch'
@@ -29,7 +29,7 @@ export function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [products, setProducts] = useState<Product[]>([])
   const [batches, setBatches] = useState<Batch[]>([])
-  const [summary, setSummary] = useState<{ total: number; pass: number; reject: number; last_batch: Batch | null } | null>(null)
+  const [summary, setSummary] = useState<BatchSummary | null>(null)
   const [batch, setBatch] = useState<Batch | null>(null)
   const [events, setEvents] = useState<{ event_type: string; payload: Record<string, unknown> }[]>([])
   const [pending, setPending] = useState<string | null>(null)

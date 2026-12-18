@@ -16,7 +16,7 @@ from app.schemas.protocol import (
     BatchStartCommand, Event, GateClosedConfirmCommand, GateOpenConfirmCommand,
     HomeCommand, MachineState, PurgeCommand, ResetFaultCommand,
 )
-from app.services.batch_rules import derive_outcomes, validate_pass
+from app.services.batch_rules import derive_outcomes, summarize_outcomes, validate_pass
 from app.services.device import DeviceStateView, DeviceTransport, HardwareNotAvailableInPhase1
 from app.services.ws_hub import WsHub
 from app.simulator.simulator import SCENARIOS, SimulatorTransport
@@ -688,10 +688,19 @@ class PackPilotService:
         return result
 
     def summary(self) -> dict:
+        """Batch-record summary.
+
+        ``outcomes`` is the authoritative breakdown (see ``summarize_outcomes``).
+        ``pass`` / ``reject`` are kept unchanged for API compatibility only: they
+        count the legacy ``result`` field (PASS; REJECT/INCONSISTENT/FAULT) and
+        are not completion or quality counts.
+        """
         with self.Session() as s:
             total = s.scalar(select(func.count(Batch.id))) or 0
             passed = s.scalar(select(func.count(Batch.id)).where(Batch.result == "PASS")) or 0
             rejected = s.scalar(select(func.count(Batch.id)).where(Batch.result.in_(["REJECT", "INCONSISTENT", "FAULT"]))) or 0
+            outcomes = summarize_outcomes(
+                s.execute(select(Batch.result, Batch.execution_status, Batch.quality_status)).all())
             last = s.scalar(select(Batch).order_by(Batch.id.desc()))
-            return {"total": total, "pass": passed, "reject": rejected,
+            return {"total": total, "pass": passed, "reject": rejected, "outcomes": outcomes,
                     "last_batch": batch_dict(last) if last else None}

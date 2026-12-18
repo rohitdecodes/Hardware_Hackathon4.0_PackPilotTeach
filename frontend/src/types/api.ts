@@ -30,6 +30,26 @@ export interface Snapshot {
   heartbeat_healthy?: boolean | null
 }
 
+/**
+ * Batch-record outcome counts (F6), derived from persisted execution / quality
+ * status. Buckets other than completed_* sum to `total`.
+ */
+export interface BatchOutcomes {
+  completed: number; completed_all_pass: number; completed_with_rejects: number; completed_not_evaluated: number
+  not_started: number; in_progress: number; faulted: number; aborted: number; unresolved: number
+}
+
+export interface BatchSummary {
+  total: number
+  /** Legacy: count of `result == PASS`. Kept for API compatibility; not a completion count. */
+  pass: number
+  /** Legacy: count of `result` in REJECT / INCONSISTENT / FAULT. Kept for API compatibility. */
+  reject: number
+  /** Absent only from older backends. */
+  outcomes?: BatchOutcomes
+  last_batch: Batch | null
+}
+
 export interface SerialPortInfo {
   port: string; description: string; vid: number | null; pid: number | null
   serial_number: string; manufacturer: string

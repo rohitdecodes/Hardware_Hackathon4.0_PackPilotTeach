@@ -47,7 +47,7 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] `lib/source.ts` `sourceName()` — names only known sources, never defaults to simulator
   - [x] Tests: `features/sourceWording.test.tsx` (11) — hardware Overview / Live State / Run Batch contain no simulator or phase wording; simulator batch keeps its own label; fault guidance keeps safety text; sensors only from SENSOR_RAW + stale marking; hardware vs simulator fault advice; App with hardware already connected shows the hardware strip, header and pressed toggle. 10/11 fail against the previous code (the 11th tests the new helper); 42/42 pass, lint / typecheck / build pass
   - [x] Before / after screenshots: disconnected pages, hardware-not-connected (Overview / Run / Live), sort_mixed 10-item run, sort_hard_fault run, all pages after fault at 1366 + 390
-- [x] U2-R3 — Overview to the new direction — **awaiting review**
+- [x] U2-R3 — Overview to the new direction (`c5a2c49`) — approved
   - [x] Required operator actions (fault, gate close) stay first, wording and conditions unchanged
   - [x] One framed system strip (hairline-divided cells, no separate cards): Machine state first (larger badge + "Current pocket P# · Homed / Not homed" from the snapshot, only while connected), then Device, Backend, Active profile (name; `v# · calibration_status` hint in sans)
   - [x] Current activity: lot ID + result badge, target in the panel header; `ProgressBar` for Inspected and Exited (Exited shows the in-flight segment and "· N in flight"); stat cells with PASS / REJECT values in their tone colour (labels unchanged); Execution / Quality kept as two separate badges
@@ -56,7 +56,14 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] Shared, backward-compatible additions: `StatusBadge size="md"`, `StatusTile variant="cell"`, `Metric` tone-coloured values (ok / bad / warn) and `flush`; other pages render unchanged
   - [x] Tests: 6 new Overview tests (strip order + pocket / homed, no claims while disconnected, operator action before strip, progress counts incl. in-flight, no duplicate source on active batch, F6 label verbatim + sentence-case heading); 48/48 pass; lint / typecheck / build pass
   - [x] Before / after screenshots: disconnected (1366, 390), hardware-not-connected, sort_mixed running / gate-close / terminal, sort_hard_fault fault (1366, 390), after-run at 390 / 768 / 1024 / 1440
-- [ ] F6 — separate backend + frontend correctness commit with tests (approved)
+- [x] F6 — batch-record counts from persisted outcomes (backend + frontend) — **awaiting review**
+  - [x] Backend `summarize_outcomes()` (`batch_rules.py`): every record in exactly one bucket — completed (execution COMPLETED only, split ALL_PASS / REJECTS_PRESENT / not evaluated), not_started (CREATED), in_progress (RUNNING / GATE_CLOSE_REQUIRED / DRAINING), faulted (execution FAULTED), aborted (execution or result ABORTED), unresolved (PAUSED, INCONSISTENT, CONNECTION_LOST, unvalidated REJECT, legacy rows)
+  - [x] `/api/batches/summary` adds `outcomes`; `total`, `pass`, `reject`, `last_batch` unchanged (documented as legacy result-field counts) — existing clients keep working; no schema change, no record rewritten
+  - [x] Legacy rows migrated without an outcome (execution default UNRESOLVED) are preserved and counted unresolved, never completed
+  - [x] Overview "Batch records": "Completed batches N of T batch records", ALL PASS / REJECTS PRESENT cells (NOT EVALUATED only when present), "Not completed" list (In progress, Not started, FAULTED, ABORTED, UNRESOLVED); the misleading "Completed / Pass / Reject" display removed; an older backend without `outcomes` shows "—" + "Outcome counts not reported by the backend." instead of legacy numbers
+  - [x] Shared `BatchSummary` / `BatchOutcomes` types (`types/api.ts`) used by `api.summary`, App state (type annotation only) and Overview
+  - [x] Tests: backend `tests/test_batch_summary.py` (8: all buckets + precedence + sum invariant, legacy PASS never completed, empty, API keeps legacy fields, ALL_PASS vs REJECTS_PRESENT with a created batch excluded, running batch in progress, faulted batch, legacy row preserved). 5/5 API tests fail on the old endpoint. Frontend: 3 new F6 tests + 1 updated; 4 fail on the old Overview. Backend 103 passed (95 + 8), compileall OK; frontend 51/51, lint / typecheck / build pass
+  - [x] Screenshots: same runs (sort_mixed 10 completed with rejects + sort_hard_fault faulted): before "2 / 1 / 1", after "1 completed (REJECTS PRESENT 1) of 2 · FAULTED 1"; 1366 + 390 and tablet / desktop widths
 - [ ] U3b — Live State (wheel built here first; reused compact on Run Batch)
   - [ ] `PocketWheel` SVG: 8 nodes, P1 at 12 o'clock, clockwise, captioned "Schematic — updates only on reported pocket changes"; no angles, no sensor callouts placed around the wheel, no rotation arrow / next-pocket marker
   - [ ] Node states from `snapshot.items` only (latest `item_seq` per pocket): PASS / REJECT / UNKNOWN / awaiting classification / in flight (classified, no exit) / exit detected; nut glyph only where an item cycle exists; empty pockets neutral
@@ -108,7 +115,7 @@ API endpoints and request / response shapes; WebSocket handling and reconnect; A
 4. F1 and F2 — separate functional commits with regression tests before U3a is accepted; safety and no-auto-resume rules preserved.
 5. Reference PNGs — committed separately under `design-references/`, excluded from the frontend build.
 
-Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 → U3b → F1 → F2 → U3a → U4 → U5 → U6 → U7 → U8 (stop for review after each).
+Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b → F1 → F2 → U3a → U4 → U5 → U6 → U7 → U8 (stop for review after each).
 
 ## Decisions (U2-R0, approved)
 1. Single global mode strip — yes (header tag removed in U2-R1; per-page "Source:" lines removed in U3a/U3b).
@@ -135,11 +142,13 @@ Each fix needs its own scoped commit with tests. F1, F2, F4, F5, F6 are approved
 - F3: batches persist scenario `normal` because `createBatch` does not send the selected scenario.
 - F4 (fixed: shell part in U2-R2, pages in the F4 commit): hardcoded simulator/phase wording shown in hardware mode (Overview cards, Live State sensor tiles, "Reset in Simulator Tools" advice, "Phase 1/2" text).
 - F5 (fixed, F5 commit): Live State "Current pocket: N" showed the raw 0-based index while the highlighted pocket was P(N+1). Contract verified (0–7); fix is display-only via `pocketLabel`.
-- F6 (found in U2): "Completed / Pass / Reject" mislabels `/api/batches/summary` — `total` counts every batch record (including running/created), `pass` counts legacy `result == PASS` (includes COMPLETED / REJECTS_PRESENT batches), `reject` counts REJECT/INCONSISTENT/FAULT batches. Label kept verbatim. Related: Overview shows "No batches yet" when the backend is unreachable (pre-existing).
+- F6 (fixed, F6 commit; found in U2): "Completed / Pass / Reject" mislabeled `/api/batches/summary` — `total` counts every batch record (including running/created), `pass` counts legacy `result == PASS` (includes COMPLETED / REJECTS_PRESENT batches), `reject` counts REJECT/INCONSISTENT/FAULT batches. Label kept verbatim. Related: Overview shows "No batches yet" when the backend is unreachable (pre-existing).
+- Observation (F6, not changed — needs a decision): ending a batch as ABORTED (operator stop, or Reset after FAULT/PAUSED) updates `result` only; `execution_status` stays UNRESOLVED / FAULTED, so `execution_status = ABORTED` is never written. The F6 summary handles this via `result`; changing the write path would be a separate fix (possibly alongside F2).
 - F7 (found in U2): batch timestamps are stored UTC but returned without an offset (SQLite drops tzinfo), so `new Date()` would shift them to local time. UI shows the raw stored value (`YYYY-MM-DD HH:MM:SS`) without conversion.
 
 ## Non-visual changes made (for diff review)
 - U1: header device line shows `Port —` instead of a blank when the simulator reports no port (`??` → `||` on display string only).
+- F6: backend `summary()` response gains `outcomes` (additive). App `summary` state uses the shared `BatchSummary` type (annotation only).
 - U2-R3: none. Overview reads only existing props; new read-only display of `snapshot.pocket` (via `pocketLabel`) and `snapshot.homed` in the Machine state cell.
 - U2-R2: none in app logic. Sidebar footer now reads `snapshot.device_id` / `fw` / `port` / `heartbeat_healthy` (already-received data) instead of static text. New components and `labels.ts` are not wired into pages yet.
 - U2-R1: test setup now stubs `fetch` / `WebSocket` (network disabled in tests) so `<App/>` tests never reach a locally running backend; without it, a running backend caused an unhandled "window is not defined" after teardown. Test-only; app code unaffected. Overview: metric grid wrapped in `StatGroup` (required by the borderless `Metric`), no content change.

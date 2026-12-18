@@ -47,11 +47,13 @@ test('fault keeps the no-auto-resume alert and gate-close prompt', () => {
   expect(alerts[1]).toHaveTextContent('Gate close required')
 })
 
-test('persisted totals and last batch keep legacy fallbacks; Open Run Batch calls back', () => {
+test('last batch keeps legacy fallbacks; older backend without outcomes shows no counts; Open Run Batch calls back', () => {
   const onGoRun = vi.fn()
   const last = { ...baseBatch, result: 'PASS', execution_status: undefined, quality_status: undefined, ended_at: '2026-12-18T04:27:16.325553' }
   render(<Overview snapshot={null} backendOk products={[]} summary={{ total: 3, pass: 2, reject: 1, last_batch: last }} onGoRun={onGoRun} />)
-  expect(screen.getByText('3 / 2 / 1')).toBeInTheDocument()
+  // F6: legacy result-field counts are never shown as completion counts.
+  expect(screen.queryByText('3 / 2 / 1')).not.toBeInTheDocument()
+  expect(screen.getByText('Outcome counts not reported by the backend.')).toBeInTheDocument()
   expect(screen.getByText('NOT RECORDED')).toBeInTheDocument()
   expect(screen.getByText('2026-12-18 04:27:16')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /Open Run Batch/ }))
@@ -94,13 +96,48 @@ describe('U2-R3 layout', () => {
     expect(screen.queryByText('SIMULATOR')).not.toBeInTheDocument()
   })
 
-  test('F6 aggregate label stays verbatim and last batch uses sentence case', () => {
+  test('last batch uses a sentence-case heading', () => {
     render(<Overview snapshot={null} backendOk products={[]} onGoRun={() => {}}
-      summary={{ total: 3, pass: 1, reject: 1, last_batch: { ...baseBatch, result: 'PASS', execution_status: 'COMPLETED', quality_status: 'REJECTS_PRESENT' } }} />)
-    expect(screen.getByText('Completed / Pass / Reject')).toBeInTheDocument()
-    expect(screen.getByText('3 / 1 / 1')).toBeInTheDocument()
+      summary={{ total: 1, pass: 1, reject: 0, last_batch: { ...baseBatch, result: 'PASS', execution_status: 'COMPLETED', quality_status: 'REJECTS_PRESENT' } }} />)
     expect(screen.getByRole('heading', { name: 'Last batch' })).toBeInTheDocument()
     expect(screen.getByText('COMPLETED')).toBeInTheDocument()
-    expect(screen.getByText('REJECTS PRESENT')).toBeInTheDocument()
+  })
+})
+
+describe('F6 batch-record counts', () => {
+  const outcomes = {
+    completed: 3, completed_all_pass: 1, completed_with_rejects: 2, completed_not_evaluated: 0,
+    not_started: 1, in_progress: 1, faulted: 2, aborted: 1, unresolved: 4,
+  }
+  // Legacy fields deliberately disagree: they must not be displayed as outcomes.
+  const summary = { total: 12, pass: 7, reject: 5, outcomes, last_batch: null }
+
+  test('completed comes only from outcomes and is split into ALL PASS and REJECTS PRESENT', () => {
+    render(<Overview snapshot={null} backendOk products={[]} summary={summary} onGoRun={() => {}} />)
+    expect(screen.queryByText('Completed / Pass / Reject')).not.toBeInTheDocument()
+    expect(screen.queryByText(/12 \/ 7 \/ 5/)).not.toBeInTheDocument()
+    const completed = screen.getByText('Completed batches').parentElement!
+    expect(completed).toHaveTextContent('3')
+    expect(completed).toHaveTextContent('of 12 batch records')
+    expect(screen.getByText('ALL PASS').parentElement).toHaveTextContent('1')
+    expect(screen.getByText('REJECTS PRESENT').parentElement).toHaveTextContent('2')
+    expect(screen.queryByText('NOT EVALUATED')).not.toBeInTheDocument()
+  })
+
+  test('running, not started, faulted, aborted and unresolved batches are listed apart from completed', () => {
+    render(<Overview snapshot={null} backendOk products={[]} summary={summary} onGoRun={() => {}} />)
+    expect(screen.getByLabelText('Not completed').tagName).toBe('DL')
+    const row = (label: string) => screen.getByText(label, { selector: 'dt' }).parentElement!
+    expect(row('In progress')).toHaveTextContent('1')
+    expect(row('Not started')).toHaveTextContent('1')
+    expect(row('FAULTED')).toHaveTextContent('2')
+    expect(row('ABORTED')).toHaveTextContent('1')
+    expect(row('UNRESOLVED')).toHaveTextContent('4')
+  })
+
+  test('completed-but-not-evaluated batches get their own cell only when present', () => {
+    render(<Overview snapshot={null} backendOk products={[]} onGoRun={() => {}}
+      summary={{ ...summary, outcomes: { ...outcomes, completed: 4, completed_not_evaluated: 1 } }} />)
+    expect(screen.getByText('NOT EVALUATED').parentElement).toHaveTextContent('1')
   })
 })
