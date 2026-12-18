@@ -92,8 +92,8 @@ export function RecentBatches({ batches, products = [] }: { batches: Batch[]; pr
 
       <Panel title="Batch records" bodyClassName="p-0"
         actions={<span className="text-helper text-ink-2 tabular-nums" role="status">Showing {shown.length} of {batches.length}</span>}>
-        <div className="grid grid-cols-2 gap-3 border-b border-line p-4 lg:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))_auto] lg:items-end" aria-label="Batch filters" role="group">
-          <label className="col-span-2 block text-helper font-medium text-ink-2 lg:col-span-1">Lot
+        <div className="grid grid-cols-2 gap-3 border-b border-line p-4 xl:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))_auto] xl:items-end" aria-label="Batch filters" role="group">
+          <label className="col-span-2 block text-helper font-medium text-ink-2 xl:col-span-1">Lot
             <span className="relative mt-1 block">
               <Search size={15} aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
               <input aria-label="Search lot" type="search" value={filters.query} onChange={set('query')} placeholder="Search lot number"
@@ -120,7 +120,7 @@ export function RecentBatches({ batches, products = [] }: { batches: Batch[]; pr
               {(Object.keys(SORTS) as SortKey[]).map((k) => <option key={k} value={k}>{SORTS[k]}</option>)}
             </select>
           </label>
-          <Button variant="ghost" className="col-span-2 lg:col-span-1" disabled={!filtered} onClick={() => setFilters((f) => ({ ...NO_FILTERS, sort: f.sort }))}>Clear filters</Button>
+          <Button variant="ghost" className="col-span-2 xl:col-span-1" disabled={!filtered} onClick={() => setFilters((f) => ({ ...NO_FILTERS, sort: f.sort }))}>Clear filters</Button>
         </div>
 
         {shown.length === 0 ? (
@@ -131,7 +131,7 @@ export function RecentBatches({ batches, products = [] }: { batches: Batch[]; pr
           </div>
         ) : (
           <>
-            <div className="hidden overflow-x-auto lg:block">
+            <div className="hidden overflow-x-auto xl:block">
               <table className="w-full min-w-[1000px] text-left text-helper" aria-label="Batch records">
                 <thead className="border-b border-line bg-sunken text-ink-2">
                   <tr>
@@ -167,7 +167,7 @@ export function RecentBatches({ batches, products = [] }: { batches: Batch[]; pr
                 </tbody>
               </table>
             </div>
-            <ul className="divide-y divide-line lg:hidden" aria-label="Batch records (cards)">
+            <ul className="divide-y divide-line xl:hidden" aria-label="Batch records (cards)">
               {shown.map((b) => (
                 <li key={b.id} className={`px-4 py-3 ${detail?.batch.id === b.id ? 'bg-accent-soft' : ''}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
