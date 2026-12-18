@@ -12,7 +12,7 @@ Baseline at `457fe7e`: backend 95 passed, compileall OK; frontend lint/typecheck
 - [x] U1 — tokens, shared components, extended `StatusBadge`, responsive shell with mobile drawer (`e7f1558`) — approved
 - [x] U2 — Overview first pass (`1ca8d1f`) — accepted as interim milestone
 - [x] U2-R0 — visual audit + revised direction (no code changes) — approved with all four decisions
-- [x] U2-R1 — visual foundation refinement (tokens + shared components + shell only) — **awaiting review**
+- [x] U2-R1 — visual foundation refinement (tokens + shared components + shell only) (`e8c301a`, `b7d476c`) — approved
   - [x] Type scale tokens (`text-page/section/card/body/helper/meta/stat/hero`): 24/32, 16/24, 14/20, 14/22, 13/20, 12/16, 24/32, 32/36; shell and shared components use them (no ad-hoc px sizes left in shell/ui; SourceTag 11px → 12px)
   - [x] Sentence-case labels in `Metric` / `StatusTile`; uppercase kept only for the nav overline and verbatim banner text
   - [x] Spacing: `Panel` padding 20 / header 20×16, `PageHeader` margin 24, label→value 6; `Metric` is now a borderless stat cell, `StatGroup` gives hairline dividers; values bottom-aligned when a label wraps
@@ -22,33 +22,79 @@ Baseline at `457fe7e`: backend 95 passed, compileall OK; frontend lint/typecheck
   - [x] Single global mode strip inside the header, banner wording unchanged; duplicate header `SourceTag` removed; header sticky only at ≥1024 px so the strip doesn't eat the mobile viewport
   - [x] Before/after screenshots (all four pages, 1366×768 + 390×844, disconnected / hardware / running / gate-close / terminal); 14/14 tests, lint, typecheck, build pass
   - Moved to U2-R2 (page-level, not foundation): count-fraction mono → sans tabular, profile-hint / last-batch mono, Overview overline "Last batch", section gap 24 on Overview
-- [ ] U2-R2 — Overview refinement
-  - [ ] Page-level type/mono cleanup carried over from U2-R1 (see above)
-  - [ ] Machine state + required operator action as first priority; backend/device/profile as one compact system row (F4 strings verbatim)
-  - [ ] Activity panel: balanced progress bars, stat-cell row, separate Execution / Quality
-  - [ ] F6 — separate correctness commit with tests, approach per user decision (a: frontend relabel only, b: backend + frontend derived counts)
+- [x] R-REF — design-reference comparison + updated proposal (`design-references/live-state-concept.png`, `run-batch-concept.png`; no code changes) — approved with all five decisions
+- [x] Reference images committed separately under `design-references/` with an "illustrative only" README; outside `frontend/`, so not in the Vite build (`d18a1d6`)
+
+Order below is by dependency: shared pieces first, then the Live State wheel (Run Batch reuses its compact form), then Run Batch.
+Every chunk: implement → lint/typecheck/tests/build → before/after screenshots → verify functionality → update TODO → focused commit + push → stop for review.
+
+- [x] U2-R2 — reference palette + shell + shared foundation — **awaiting review**
+  - [x] Tokens: midnight-navy shell `#0e1a2b` / `#16243a` / line `#24344d` (text 14.7:1, secondary `#9fb0c6` ≥7.0:1, control border `#6b7d96` ≥3.7:1), canvas `#f4f6f8` (ink-3 4.98:1, line-input 3.15:1), panel radius 10, `shadow-panel` / `shadow-raised`; focus ring switches to `#2dd4bf` inside the navy shell (8.4–9.4:1; teal is only 3.2:1 there)
+  - [x] Sidebar: teal-filled active nav item (white 5.47:1), larger targets (40 px); "Phase 2…" footer removed (F4, shell part) → real device line (device ID · FW · port + heartbeat dot) or "No device connected"
+  - [x] Header: Simulator segment filled violet when active (white 6.6:1), Hardware filled teal; names "Simulator" / "Hardware" and `aria-pressed` unchanged; inactive disabled segment uses ink-3 instead of fading the whole control (old 70 % opacity dropped coloured text below AA)
+  - [x] Mode strip unchanged (single, verbatim)
+  - [x] `PageHeader` `context` slot + `ContextChip`
+  - [x] New shared components (not yet used by pages): `Disclosure` (collapsed by default, body stays mounted), `Stepper` (display-only; Done / Next / Blocked / Waiting always in text), `KeyValueGrid` (missing values → "Not reported"), `ProgressBar` (counts in text, in-flight segment, no bar without target)
+  - [x] `lib/labels.ts`: readable labels for classification reasons, servo states, fault codes, event types; original code always returned; unknown codes shown verbatim; machine states / PASS / REJECT / UNKNOWN / execution / quality not translated
+  - [x] Tests: 26 pass (12 new: labels, Disclosure mount/aria, Stepper, KeyValueGrid, ProgressBar, PageHeader context, sidebar footer has no phase text, source toggle names + pressed state); lint, typecheck, build pass; App.tsx logic section byte-identical
+  - [x] Before/after screenshots: all pages 1366×768 + 390×844, hardware-not-connected, full sort_mixed 10-item run (running / gate-close / terminal), Overview 1024 / 1440, mobile drawer open, simulator tools open
+- [ ] F4 — remaining hardcoded source wording on pages (Overview "Simulator" card / "— SIMULATION ONLY" / "(SIMULATOR)", Live State sensor tiles, "Reset in Simulator Tools" advice, page "Source:" lines) → real `snapshot.source` / `batch.source`; separate tested commit
+- [ ] F5 — `pocketLabel(index)` 0–7 → P1–P8, else "—"; separate tested commit; applied to every pocket display (Live State, item tables, events)
+- [ ] U2-R3 — Overview to the new direction
+  - [ ] Page-level type/mono cleanup carried over from U2-R1; sentence-case "Last batch"
+  - [ ] Machine state + required operator action first; backend / device / profile as one compact system row
+  - [ ] Activity panel: `ProgressBar` with in-flight segment, stat-cell row, Execution / Quality separate
+  - [ ] Remove clutter: duplicate SIMULATOR badge in activity, explanatory paragraphs without safety meaning
+- [ ] F6 — separate backend + frontend correctness commit with tests (approved)
+- [ ] U3b — Live State (wheel built here first; reused compact on Run Batch)
+  - [ ] `PocketWheel` SVG: 8 nodes, P1 at 12 o'clock, clockwise, captioned "Schematic — updates only on reported pocket changes"; no angles, no sensor callouts placed around the wheel, no rotation arrow / next-pocket marker
+  - [ ] Node states from `snapshot.items` only (latest `item_seq` per pocket): PASS / REJECT / UNKNOWN / awaiting classification / in flight (classified, no exit) / exit detected; nut glyph only where an item cycle exists; empty pockets neutral
+  - [ ] Current reported pocket: teal halo + pointer + text (not colour alone); centre = reported pocket, machine-state badge, inspected / target
+  - [ ] Freeze rules: disconnected / backend down → greyed, no highlight; stale heartbeat → "Telemetry stale"; FAULT / terminal → static; 200 ms halo move only on a genuine pocket change while RUNNING; `prefers-reduced-motion` → no motion; never spins
+  - [ ] Keyboard-accessible nodes → detail listing all cycles in that pocket (target > 8 reuses pockets)
+  - [ ] Below 640 px: P1–P8 list instead of the wheel
+  - [ ] Right column: batch progress (bar + inspected / exited / in flight / PASS / REJECT / unknown; % only with stated denominator) and device health (heartbeat OK / STALE / "Not reported"; IR1 / IR2 / home / feeler only from `SENSOR_RAW`, else "Not reported"; no motor / servo / heap values)
+  - [ ] Diagnostics & recent events: `Disclosure`, collapsed by default; readable timeline rows (seq, device uptime, P-label, summary via `labels.ts`, status); raw JSON per row collapsed + copy; event order / content unchanged; no client-received timestamps
+  - [ ] Remove "Simulated telemetry…" paragraph, "Source:" line, "see event feed" tiles; keep "route commanded, destination not confirmed" as a short legend note
+  - [ ] `compact` variant of `PocketWheel` (no node interaction) for Run Batch
+- [ ] F1 — Run Batch stuck on DRAINING after completion; separate functional commit + regression test (approved; must land before U3a is accepted)
+- [ ] F2 — FAULT/PAUSED batch stays active after reconnect / Reset `invalid_state:READY`; separate functional commit + regression tests; no auto-resume, all safety rules preserved (approved; before U3a is accepted)
 - [ ] U3a — Run Batch
-  - [ ] Six-step setup sequence (profile → target → home → create → gate → start) with done / blocked reason derived from the existing booleans; callbacks and enable rules unchanged
-  - [ ] Teach/commissioning: collapsible panel, collapsed by default but kept mounted (unsaved inputs survive); 11 steps grouped Motion / Sensors / Feeler / Servo / Validate & save; every field, save path and gate unchanged
-  - [ ] Live panel: hero counters; item table in its own horizontal scroll; row cards below 640 px
-  - [ ] Remove per-page "Source:" line only if the mode strip is approved
-- [ ] U3b — Live State pocket wheel + diagnostics
-  - [ ] `pocketLabel(index)` helper: 0–7 → P1–P8, anything else → "—"; unit-tested; used by wheel, centre text, item tables, event summaries
-  - [ ] F5 — fixed via `pocketLabel` in a separate, explicitly labelled commit with tests
-  - [ ] SVG wheel: 8 nodes, P1 at 12 o'clock clockwise, captioned "schematic"; no rotation arrow, no next-pocket marker until hardware confirms direction / index advance
-  - [ ] Centre: reported pocket, machine-state badge, "Last inspected item #N" (highest received `item_seq`), inspected / target
-  - [ ] Node states from `snapshot.items` only (latest `item_seq` per pocket): PASS / REJECT / UNKNOWN / awaiting classification; outline = no exit yet, filled = exit detected; legend states "route commanded, destination not confirmed"
-  - [ ] Reported position: teal halo + pointer (not colour alone)
-  - [ ] Keyboard-accessible node selection → detail panel listing all cycles in that pocket (target > 8 reuse)
-  - [ ] Freeze rules: disconnected / backend down = greyed, no highlight; stale heartbeat = amber "Telemetry stale"; terminal / fault = static; 200 ms halo move only on a real pocket change while RUNNING; reduced-motion respected; never spins
-  - [ ] Below 640 px: P1–P8 list instead of a wheel
-  - [ ] Device details compact grid; sensor tiles only from `SENSOR_RAW` events, otherwise "Not reported"
-  - [ ] Event feed collapsed by default; rows = seq / event / short summary; expand for exact JSON + copy; order and content unchanged
-- [ ] U4 — Recent Batches + batch detail (filters, badges, structured timeline, exports; legacy `NOT_RECORDED` / `NOT_EVALUATED` kept; timestamps raw until F7)
-- [ ] U5 — Teach / commissioning polish (units, measured vs NOT_MEASURED tags) on top of U3a structure
-- [ ] U6 — analytics block, simulator-tool labelling
-- [ ] U7 — responsive / accessibility / state polish (visual acceptance checklist in the refinement plan §8)
-- [ ] U8 — full regression (frontend + backend), before/after walkthrough, PR (no merge without approval)
+  - [ ] Page header: profile select + target input moved to header context area (same controls, same validation / disabled rules)
+  - [ ] Six-step stepper Select profile → Set target → Home wheel → Create batch → Confirm gate → Start batch; each step's done / current / blocked state + reason derived only from the existing booleans and machine state; the stepper is display-only, actions stay on the existing buttons
+  - [ ] Operator controls: large primary Start batch; Safe stop visually separate, red, label "Safe stop" (not "emergency"), same visibility / enable rule; Reset / New batch setup / fault guidance unchanged
+  - [ ] Gate attention bar (amber) with its confirm button inline — gate-open and gate-close texts and callbacks unchanged
+  - [ ] Compact wheel + batch performance panel; item table (item #, pocket P-label, classification, reason (friendly + code), route / servo (friendly + code), exit status); no invented timestamps; own horizontal scroll; row cards below 640 px
+  - [ ] Commissioning: `Disclosure` collapsed by default but kept mounted (unsaved inputs survive); header summary = real readiness (e.g. "SIMULATION_ONLY · N values not measured"); groups Motion / Sensors / Feeler / Servo / Validate & save; every field, check, save path and hardware readiness gate unchanged
+  - [ ] Remove per-page "Source:" line
+- [ ] U4 — Recent Batches + batch detail in the new style (filters, badges, structured timeline, exports; legacy `NOT_RECORDED` / `NOT_EVALUATED` kept; timestamps raw until F7)
+- [ ] U5 — Commissioning polish (units, measured vs NOT_MEASURED tags) on top of U3a structure
+- [ ] U6 — Analytics block + simulator-tool labelling (Purge / Reset fault wording unchanged)
+- [ ] U7 — Responsive / accessibility / state polish (refinement plan §8 checklist; 390 / 768 / 1024 / 1366 / 1440)
+- [ ] U8 — Full regression (frontend + backend), before/after walkthrough, PR (no merge without approval)
+
+## Design-reference comparison (R-REF)
+Adopted: navy sidebar with teal active item; violet only for simulator; green PASS / red REJECT / amber attention / grey UNKNOWN; large readable values; thin separators, light shadows; wheel panel + metrics + health + collapsible timeline (Live State); stepper, big Start / separate Safe stop, inline gate confirm, collapsed commissioning, compact wheel, item log (Run Batch).
+
+Not adopted (illustrative or unverifiable in our data):
+- Wheel angle labels (0°–315°), sensor callouts placed around the wheel (IR1, IR2, exit optical, MG90S), "Stepper 180° index", rotation arrows — no recorded geometry or direction.
+- Heartbeat ms, ESP32 heap, steps/rev, servo µs / Hz, sensor "Clear", "Mode: Virtual ESP32", "VIRTUAL_COM1" — none is in the snapshot.
+- Wall-clock times on events / items — event `t` is device uptime (ms), items carry no time.
+- "12 calibration parameters verified" — replaced by the real readiness summary.
+- "SAFE STOP — EMERGENCY SHUTDOWN" — Safe stop is not an e-stop; label unchanged.
+- Duplicate pockets in the image, the second banner line, "Physical Hardware" label, amber UNKNOWN (brief says grey).
+
+## Must remain untouched (every chunk)
+API endpoints and request / response shapes; WebSocket handling and reconnect; App.tsx state, effects, `runAction`, `refresh`; machine-state handling; create / home / start / stop / reset / gate-confirm / purge / reset-fault callbacks and their enable rules; simulator / hardware selection and connect flow; classification, `item_seq` ↔ pocket correlation, route-commanded vs exit-detected vs destination-confirmed semantics; Teach validation, immutable profiles, hardware readiness gates; fault guidance and recovery rules; backend, protocol, firmware, simulator. Exceptions only F5 and F6 (approved, separate commits).
+
+## Decisions (R-REF, approved)
+1. F4 — remove hardcoded simulator / "Phase 2" wording; use actual device or batch source data wherever a source label is needed (shell part done in U2-R2; pages in the F4 commit).
+2. Vocabulary — machine states, PASS / REJECT / UNKNOWN, execution / quality unchanged; only reasons, servo states, fault codes, event types humanised, original codes kept in technical details.
+3. Event timeline — sequence number + device uptime only; no client-received timestamps.
+4. F1 and F2 — separate functional commits with regression tests before U3a is accepted; safety and no-auto-resume rules preserved.
+5. Reference PNGs — committed separately under `design-references/`, excluded from the frontend build.
+
+Execution order: U2-R2 → F5 → F4 → U2-R3 → F6 → U3b → F1 → F2 → U3a → U4 → U5 → U6 → U7 → U8 (stop for review after each).
 
 ## Decisions (U2-R0, approved)
 1. Single global mode strip — yes (header tag removed in U2-R1; per-page "Source:" lines removed in U3a/U3b).
@@ -69,7 +115,7 @@ Baseline at `457fe7e`: backend 95 passed, compileall OK; frontend lint/typecheck
 - Visual QA via a dependency-free headless-Chrome CDP script kept outside the repo; no Playwright added.
 
 ## Functional bug backlog — tracked separately, NOT changed during the visual redesign
-Each fix needs its own scoped commit with tests; F5 and F6 are scheduled above, the rest need a decision.
+Each fix needs its own scoped commit with tests. F1, F2, F4, F5, F6 are approved and scheduled above; F3 and F7 still need a decision.
 - F1: after completion, Run Batch stays on DRAINING/UNRESOLVED and Create stays disabled until reload (`refresh()` never clears `batch` when the snapshot has no batch).
 - F2: FAULT/PAUSED batch remains active after disconnect + reconnect; Reset then returns `invalid_state:READY`; "New batch setup" is undone by the next snapshot.
 - F3: batches persist scenario `normal` because `createBatch` does not send the selected scenario.
@@ -80,5 +126,6 @@ Each fix needs its own scoped commit with tests; F5 and F6 are scheduled above, 
 
 ## Non-visual changes made (for diff review)
 - U1: header device line shows `Port —` instead of a blank when the simulator reports no port (`??` → `||` on display string only).
+- U2-R2: none in app logic. Sidebar footer now reads `snapshot.device_id` / `fw` / `port` / `heartbeat_healthy` (already-received data) instead of static text. New components and `labels.ts` are not wired into pages yet.
 - U2-R1: test setup now stubs `fetch` / `WebSocket` (network disabled in tests) so `<App/>` tests never reach a locally running backend; without it, a running backend caused an unhandled "window is not defined" after teardown. Test-only; app code unaffected. Overview: metric grid wrapped in `StatGroup` (required by the borderless `Metric`), no content change.
 - U2: none. Overview uses only its existing props. Hardcoded strings ("Connected · SIMULATOR", "— SIMULATION ONLY", "(SIMULATOR)") kept verbatim per F4. New read-only displays of already-received data: active batch counts/execution/quality, last-batch execution/quality/exits/timestamp, profile version + calibration status. When the backend is unreachable, the new activity panel says "Activity unavailable" rather than claiming no batch is active.

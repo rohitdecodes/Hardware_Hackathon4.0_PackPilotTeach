@@ -13,7 +13,7 @@ interface PanelProps {
 /** Bordered working surface with an optional header row. Padding 20px; title at the section size. */
 export function Panel({ title, description, actions, className = '', bodyClassName = 'p-5', children, ...rest }: PanelProps) {
   return (
-    <section aria-label={rest['aria-label']} className={`rounded-panel border border-line bg-surface ${className}`}>
+    <section aria-label={rest['aria-label']} className={`rounded-panel border border-line bg-surface shadow-panel ${className}`}>
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0">
@@ -28,15 +28,20 @@ export function Panel({ title, description, actions, className = '', bodyClassNa
   )
 }
 
-/** Page title row: one h1, optional supporting line and actions. */
-export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
+/** Page title row: one h1, optional supporting line, context chips (batch / profile / state) and actions. */
+export function PageHeader({ title, description, context, actions }: { title: string; description?: ReactNode; context?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         <h1 className="text-page tracking-tight text-ink">{title}</h1>
         {description && <div className="mt-1.5 text-body text-ink-2">{description}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {(context || actions) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {context}
+          {actions}
+        </div>
+      )}
     </div>
   )
 }

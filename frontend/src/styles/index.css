@@ -9,7 +9,7 @@
  */
 @theme {
   /* Surfaces */
-  --color-canvas: #f1f3f5;
+  --color-canvas: #f4f6f8;      /* off-white workspace */
   --color-surface: #ffffff;
   --color-sunken: #f7f8fa;
   --color-line: #dde2e8;        /* dividers, panel borders (decorative) */
@@ -22,13 +22,14 @@
   --color-ink-3: #5f6b7e; /* helper / metadata (>= 4.8:1 on every surface) */
   --color-ink-4: #8a94a6; /* placeholders and decorative marks only (3:1) — never for essential text */
 
-  /* Navigation shell */
-  --color-shell: #12181f;
-  --color-shell-2: #1c242e;
-  --color-shell-line: #2a3440;
-  --color-shell-ink: #e6eaef;
-  --color-shell-ink-2: #9aa6b4;
-  --color-shell-input: #66738a; /* control boundaries on the dark shell (>= 3:1) */
+  /* Navigation shell — midnight navy */
+  --color-shell: #0e1a2b;       /* sidebar */
+  --color-shell-2: #16243a;     /* raised areas / hover */
+  --color-shell-line: #24344d;  /* dividers (decorative) */
+  --color-shell-ink: #e6ecf3;   /* primary text (14.7:1) */
+  --color-shell-ink-2: #9fb0c6; /* secondary text (7.9:1 on shell, 7.1:1 on shell-2) */
+  --color-shell-input: #6b7d96; /* control boundaries on the shell (>= 3.7:1) */
+  --color-shell-focus: #2dd4bf; /* focus ring on the shell (9.4:1) */
 
   /* Primary action accent (teal) */
   --color-accent: #0f766e;
@@ -79,7 +80,11 @@
 
   /* Radii */
   --radius-control: 6px;
-  --radius-panel: 8px;
+  --radius-panel: 10px;
+
+  /* Elevation — restrained; borders carry the structure */
+  --shadow-panel: 0 1px 2px rgb(16 24 40 / 0.05);
+  --shadow-raised: 0 1px 3px rgb(16 24 40 / 0.08), 0 1px 2px rgb(16 24 40 / 0.04);
 }
 
 @layer base {
@@ -97,6 +102,8 @@
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
+  /* The teal accent is only 3.2:1 against navy; use the brighter ring there. */
+  .bg-shell :focus-visible, .bg-shell:focus-visible { outline-color: var(--color-shell-focus); }
 }
 
 @media (prefers-reduced-motion: reduce) {

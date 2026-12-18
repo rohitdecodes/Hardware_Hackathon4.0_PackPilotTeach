@@ -126,8 +126,8 @@ export function App() {
       {navOpen && <div aria-hidden className="fixed inset-0 z-30 bg-ink/50 lg:hidden" onClick={() => setNavOpen(false)} />}
       <aside id="primary-nav" aria-label="Primary"
         className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col overflow-y-auto bg-shell text-shell-ink transition-[transform,visibility] duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0 ${navOpen ? '' : 'max-lg:invisible max-lg:-translate-x-full'}`}>
-        <div className="flex items-center gap-2.5 border-b border-shell-line px-4 py-4">
-          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-control bg-accent text-white"><Disc3 size={18} /></span>
+        <div className="flex items-center gap-3 border-b border-shell-line px-4 py-5">
+          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-panel bg-accent text-white shadow-raised"><Disc3 size={20} /></span>
           <div className="min-w-0 flex-1">
             <p className="text-section tracking-wide text-white">PackPilot-Teach</p>
             <p className="text-meta text-shell-ink-2">M3 hex nut · 8-pocket wheel</p>
@@ -137,16 +137,16 @@ export function App() {
             <X size={18} aria-hidden />
           </button>
         </div>
-        <nav className="flex flex-col gap-0.5 px-3 pt-4">
+        <nav className="flex flex-col gap-1 px-3 pt-5">
           <p className="px-3 pb-2 text-meta font-semibold uppercase tracking-wider text-shell-ink-2">Operations</p>
           {NAV.map((item) => {
             const active = page === item.id
             return (
               <button key={item.id} type="button" onClick={() => goTo(item.id)} aria-current={active ? 'page' : undefined}
-                className={`relative flex h-9 items-center gap-2.5 rounded-control px-3 text-left text-body font-medium transition-colors ${active
-                  ? 'bg-shell-2 text-white before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-accent'
+                className={`flex h-10 items-center gap-3 rounded-control px-3 text-left text-body font-medium transition-colors ${active
+                  ? 'bg-accent text-white shadow-raised'
                   : 'text-shell-ink-2 hover:bg-shell-2 hover:text-white'}`}>
-                <item.icon size={16} aria-hidden className={active ? 'text-[#5fd3c4]' : ''} /> {item.label}
+                <item.icon size={17} aria-hidden /> {item.label}
               </button>
             )
           })}
@@ -179,11 +179,25 @@ export function App() {
             )}
           </div>
         )}
-        <p className="mt-auto px-6 py-4 text-meta text-shell-ink-2">Phase 2: simulator or USB hardware (explicit selection, never auto-switches)</p>
+        <div className="mt-auto border-t border-shell-line px-5 py-4 text-meta">
+          {connected && snapshot?.device_id ? (
+            <>
+              <p className="flex items-center gap-2 font-medium text-shell-ink">
+                <span aria-hidden className={`size-2 shrink-0 rounded-full ${snapshot.heartbeat_healthy === false ? 'bg-warn' : 'bg-ok'}`} />
+                <span className="min-w-0 truncate font-mono">{snapshot.device_id}</span>
+              </p>
+              <p className="mt-1 text-shell-ink-2">FW <span className="font-mono text-shell-ink">{snapshot.fw ?? '—'}</span> · Port <span className="font-mono text-shell-ink">{snapshot.port || '—'}</span></p>
+            </>
+          ) : (
+            <p className="flex items-center gap-2 text-shell-ink-2">
+              <span aria-hidden className="size-2 shrink-0 rounded-full border border-shell-input" /> No device connected
+            </p>
+          )}
+        </div>
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="z-20 border-b border-line bg-surface lg:sticky lg:top-0">
+        <header className="z-20 border-b border-line bg-surface shadow-panel lg:sticky lg:top-0">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 sm:px-6">
             <button type="button" aria-label="Open navigation" aria-expanded={navOpen} aria-controls="primary-nav" onClick={() => setNavOpen(true)}
               className="-ml-1 grid size-9 place-items-center rounded-control text-ink-2 hover:bg-neutral-soft lg:hidden">
@@ -203,13 +217,13 @@ export function App() {
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <span role="group" aria-label="Device source"
-                className={`inline-flex h-9 rounded-control border border-line-input bg-sunken p-0.5 ${connected || pending !== null ? 'opacity-70' : ''}`}>
+                className="inline-flex h-9 gap-0.5 rounded-control border border-line-input bg-sunken p-0.5">
                 {(['simulator', 'hardware'] as const).map((mode) => (
                   <button key={mode} type="button" disabled={connected || pending !== null} aria-pressed={sourceMode === mode}
                     onClick={mode === 'simulator' ? () => setSourceMode('simulator') : () => { setSourceMode('hardware'); void loadPorts() }}
                     className={`inline-flex items-center gap-1.5 rounded-[4px] px-3 text-helper font-semibold transition-colors disabled:cursor-not-allowed ${sourceMode === mode
-                      ? 'bg-surface text-ink shadow-[0_0_0_1px_var(--color-line-input)]'
-                      : 'text-ink-2 enabled:hover:text-ink'}`}>
+                      ? `${mode === 'simulator' ? 'bg-sim' : 'bg-accent'} text-white shadow-raised`
+                      : 'text-ink-2 enabled:hover:bg-surface enabled:hover:text-ink disabled:text-ink-3'}`}>
                     {mode === 'simulator' ? <FlaskConical size={14} aria-hidden /> : <Cpu size={14} aria-hidden />}
                     {mode === 'simulator' ? 'Simulator' : 'Hardware'}
                   </button>

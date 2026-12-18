@@ -40,3 +40,17 @@ test('navigation drawer opens, closes on Escape, and nav still switches pages', 
   fireEvent.click(screen.getByRole('button', { name: /Live State/ }))
   expect(screen.getByRole('heading', { name: 'Live State' })).toBeInTheDocument()
 })
+
+test('sidebar footer shows device data only, never development-phase text', () => {
+  render(<App />)
+  expect(screen.queryByText(/Phase \d/)).not.toBeInTheDocument()
+  expect(screen.getByText('No device connected')).toBeInTheDocument()
+})
+
+test('source toggle keeps its accessible names and pressed state', () => {
+  render(<App />)
+  expect(screen.getByRole('button', { name: 'Simulator' })).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(screen.getByRole('button', { name: 'Hardware' }))
+  expect(screen.getByRole('button', { name: 'Hardware' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('button', { name: 'Simulator' })).toHaveAttribute('aria-pressed', 'false')
+})
