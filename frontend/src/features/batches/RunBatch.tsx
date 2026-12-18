@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Batch, Product, Snapshot } from '../../types/api'
 import { StatusBadge } from '../../components/StatusBadge'
 import { Commissioning } from '../products/Commissioning'
+import { pocketLabel } from '../../lib/pocket'
 
 export interface RunActions {
   create: (productId: number, target: number) => Promise<Batch>
@@ -123,7 +124,7 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
             <table className="mt-3 w-full text-left text-sm" aria-label="Item classifications">
               <thead><tr><th className="p-2">Item</th><th className="p-2">Pocket</th><th className="p-2">Classification</th><th className="p-2">Reason</th><th className="p-2">Servo route (commanded)</th><th className="p-2">Exit</th></tr></thead>
               <tbody>{snapshot!.items!.map((it) => (
-                <tr key={it.item_seq} className="border-t"><td className="p-2">#{it.item_seq}</td><td className="p-2">P{it.pocket + 1}</td>
+                <tr key={it.item_seq} className="border-t"><td className="p-2">#{it.item_seq}</td><td className="p-2">{pocketLabel(it.pocket)}</td>
                   <td className="p-2">{it.classification ?? '—'}</td><td className="p-2">{it.classification_reason ?? '—'}</td>
                   <td className="p-2">{it.route ?? '—'} {it.servo_state ? `(${it.servo_state})` : ''}</td>
                   <td className="p-2">{it.exit_detected ? 'exit detected' : 'pending'}</td></tr>))}

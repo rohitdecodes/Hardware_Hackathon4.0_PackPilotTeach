@@ -1,5 +1,6 @@
 import type { Snapshot } from '../../types/api'
 import { StatusBadge } from '../../components/StatusBadge'
+import { POCKET_COUNT, pocketLabel } from '../../lib/pocket'
 
 interface Props {
   snapshot: Snapshot | null
@@ -7,14 +8,14 @@ interface Props {
 }
 
 export function LiveState({ snapshot, events }: Props) {
-  const pockets = Array.from({ length: 8 }, (_, i) => i)
+  const pockets = Array.from({ length: POCKET_COUNT }, (_, i) => i)
   return (
     <div>
       <h1 className="text-2xl font-bold">Live State</h1>
       <p className="mt-1 text-sm text-slate-600">{snapshot?.source === 'hardware' ? 'Device-reported telemetry — raw diagnostics are non-authoritative for counts.' : 'Simulated telemetry — labels are simulated, not physical sensor readings.'}</p>
       <div className="mt-4 flex items-center gap-3">
         <StatusBadge value={snapshot?.state ?? 'DISCONNECTED'} />
-        <span className="text-sm">Current pocket: {snapshot?.pocket ?? '—'} · In flight: {snapshot?.in_flight ?? 0}</span>
+        <span className="text-sm">Current pocket: {pocketLabel(snapshot?.pocket)} · In flight: {snapshot?.in_flight ?? 0}</span>
       </div>
       <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
         <div>Device ID: <strong>{snapshot?.device_id ?? 'unknown'}</strong></div>
@@ -29,7 +30,7 @@ export function LiveState({ snapshot, events }: Props) {
           const item = [...(snapshot?.items ?? [])].reverse().find((i) => i.pocket === p)
           return (
             <div key={p} className={`flex h-20 w-20 flex-col items-center justify-center rounded-full border-2 text-center font-bold ${snapshot?.pocket === p ? 'border-teal-700 bg-teal-100' : 'border-slate-300 bg-white'}`}>
-              <span>P{p + 1}</span>
+              <span>{pocketLabel(p)}</span>
               {item && <span className="text-[10px] font-semibold">{item.classification ?? 'inspected'} · {item.route ?? 'no route'} · {item.exit_detected ? 'exited' : 'pending'}</span>}
             </div>
           )

@@ -28,7 +28,7 @@ Baseline at `457fe7e`: backend 95 passed, compileall OK; frontend lint/typecheck
 Order below is by dependency: shared pieces first, then the Live State wheel (Run Batch reuses its compact form), then Run Batch.
 Every chunk: implement → lint/typecheck/tests/build → before/after screenshots → verify functionality → update TODO → focused commit + push → stop for review.
 
-- [x] U2-R2 — reference palette + shell + shared foundation — **awaiting review**
+- [x] U2-R2 — reference palette + shell + shared foundation (`03ffa8b`) — approved
   - [x] Tokens: midnight-navy shell `#0e1a2b` / `#16243a` / line `#24344d` (text 14.7:1, secondary `#9fb0c6` ≥7.0:1, control border `#6b7d96` ≥3.7:1), canvas `#f4f6f8` (ink-3 4.98:1, line-input 3.15:1), panel radius 10, `shadow-panel` / `shadow-raised`; focus ring switches to `#2dd4bf` inside the navy shell (8.4–9.4:1; teal is only 3.2:1 there)
   - [x] Sidebar: teal-filled active nav item (white 5.47:1), larger targets (40 px); "Phase 2…" footer removed (F4, shell part) → real device line (device ID · FW · port + heartbeat dot) or "No device connected"
   - [x] Header: Simulator segment filled violet when active (white 6.6:1), Hardware filled teal; names "Simulator" / "Hardware" and `aria-pressed` unchanged; inactive disabled segment uses ink-3 instead of fading the whole control (old 70 % opacity dropped coloured text below AA)
@@ -39,7 +39,11 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] Tests: 26 pass (12 new: labels, Disclosure mount/aria, Stepper, KeyValueGrid, ProgressBar, PageHeader context, sidebar footer has no phase text, source toggle names + pressed state); lint, typecheck, build pass; App.tsx logic section byte-identical
   - [x] Before/after screenshots: all pages 1366×768 + 390×844, hardware-not-connected, full sort_mixed 10-item run (running / gate-close / terminal), Overview 1024 / 1440, mobile drawer open, simulator tools open
 - [ ] F4 — remaining hardcoded source wording on pages (Overview "Simulator" card / "— SIMULATION ONLY" / "(SIMULATOR)", Live State sensor tiles, "Reset in Simulator Tools" advice, page "Source:" lines) → real `snapshot.source` / `batch.source`; separate tested commit
-- [ ] F5 — `pocketLabel(index)` 0–7 → P1–P8, else "—"; separate tested commit; applied to every pocket display (Live State, item tables, events)
+- [x] F5 — `pocketLabel(index)` 0–7 → P1–P8, else "—" (`lib/pocket.ts`, with `POCKET_COUNT`) — **awaiting review**
+  - [x] Live State "Current pocket" now P-label (was raw index: "4" while P5 was highlighted); wheel nodes, Run Batch and Recent Batches item tables use the same helper (previously inline `+ 1`, unchanged output)
+  - [x] Tests: `pocket.test.ts` (0→P1, 4→P5, 7→P8; null / undefined / -1 / 8 / 1.5 / NaN → "—"), `LiveState.test.tsx` (text names the highlighted pocket; P1; unreported pocket → "—" and nothing highlighted). Verified the regression tests fail against the old line (2 failures) and pass with the fix; 31/31 pass, lint / typecheck / build pass
+  - [x] Raw event JSON keeps the protocol's zero-based `pocket` (unchanged, by design); event summaries will use `pocketLabel` in U3b
+  - [x] After screenshot: full sort_mixed run, Live State running shows "Current pocket: P6" with P6 highlighted
 - [ ] U2-R3 — Overview to the new direction
   - [ ] Page-level type/mono cleanup carried over from U2-R1; sentence-case "Last batch"
   - [ ] Machine state + required operator action first; backend / device / profile as one compact system row
@@ -94,7 +98,7 @@ API endpoints and request / response shapes; WebSocket handling and reconnect; A
 4. F1 and F2 — separate functional commits with regression tests before U3a is accepted; safety and no-auto-resume rules preserved.
 5. Reference PNGs — committed separately under `design-references/`, excluded from the frontend build.
 
-Execution order: U2-R2 → F5 → F4 → U2-R3 → F6 → U3b → F1 → F2 → U3a → U4 → U5 → U6 → U7 → U8 (stop for review after each).
+Execution order: U2-R2 ✓ → F5 ✓ → F4 → U2-R3 → F6 → U3b → F1 → F2 → U3a → U4 → U5 → U6 → U7 → U8 (stop for review after each).
 
 ## Decisions (U2-R0, approved)
 1. Single global mode strip — yes (header tag removed in U2-R1; per-page "Source:" lines removed in U3a/U3b).
@@ -120,7 +124,7 @@ Each fix needs its own scoped commit with tests. F1, F2, F4, F5, F6 are approved
 - F2: FAULT/PAUSED batch remains active after disconnect + reconnect; Reset then returns `invalid_state:READY`; "New batch setup" is undone by the next snapshot.
 - F3: batches persist scenario `normal` because `createBatch` does not send the selected scenario.
 - F4: hardcoded simulator/phase wording shown in hardware mode (Overview cards, Live State sensor tiles, "Reset in Simulator Tools" advice, "Phase 1/2" text).
-- F5: Live State "Current pocket: N" shows the raw 0-based index while the highlighted pocket is P(N+1). Contract verified (0–7); fix is presentation-only via `pocketLabel` (U3b).
+- F5 (fixed, F5 commit): Live State "Current pocket: N" showed the raw 0-based index while the highlighted pocket was P(N+1). Contract verified (0–7); fix is display-only via `pocketLabel`.
 - F6 (found in U2): "Completed / Pass / Reject" mislabels `/api/batches/summary` — `total` counts every batch record (including running/created), `pass` counts legacy `result == PASS` (includes COMPLETED / REJECTS_PRESENT batches), `reject` counts REJECT/INCONSISTENT/FAULT batches. Label kept verbatim. Related: Overview shows "No batches yet" when the backend is unreachable (pre-existing).
 - F7 (found in U2): batch timestamps are stored UTC but returned without an offset (SQLite drops tzinfo), so `new Date()` would shift them to local time. UI shows the raw stored value (`YYYY-MM-DD HH:MM:SS`) without conversion.
 

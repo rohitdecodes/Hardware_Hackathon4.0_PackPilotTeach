@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Batch, BatchEvents } from '../../types/api'
 import { api } from '../../services/api'
 import { StatusBadge } from '../../components/StatusBadge'
+import { pocketLabel } from '../../lib/pocket'
 
 export function RecentBatches({ batches }: { batches: Batch[] }) {
   const [detail, setDetail] = useState<BatchEvents | null>(null)
@@ -87,7 +88,7 @@ export function RecentBatches({ batches }: { batches: Batch[] }) {
           {(detail.item_cycles?.length ?? 0) > 0 && (
             <table className="mt-3 w-full text-left text-sm" aria-label="Item timeline">
               <thead><tr><th className="p-2">Item</th><th className="p-2">Pocket</th><th className="p-2">Classification</th><th className="p-2">Reason</th><th className="p-2">Route commanded</th><th className="p-2">Exit</th><th className="p-2">Destination</th></tr></thead>
-              <tbody>{detail.item_cycles!.map((c) => <tr key={c.item_seq} className="border-t"><td className="p-2">#{c.item_seq}</td><td className="p-2">P{c.pocket + 1}</td><td className="p-2">{c.classification ?? 'NOT_RECORDED'}</td><td className="p-2">{c.classification_reason ?? '—'}</td><td className="p-2">{c.route ?? '—'}</td><td className="p-2">{c.exit_detected ? 'exit detected' : 'no exit'}</td><td className="p-2">{c.destination_confirmed ? 'confirmed' : 'not confirmed (no downstream sensor)'}</td></tr>)}</tbody>
+              <tbody>{detail.item_cycles!.map((c) => <tr key={c.item_seq} className="border-t"><td className="p-2">#{c.item_seq}</td><td className="p-2">{pocketLabel(c.pocket)}</td><td className="p-2">{c.classification ?? 'NOT_RECORDED'}</td><td className="p-2">{c.classification_reason ?? '—'}</td><td className="p-2">{c.route ?? '—'}</td><td className="p-2">{c.exit_detected ? 'exit detected' : 'no exit'}</td><td className="p-2">{c.destination_confirmed ? 'confirmed' : 'not confirmed (no downstream sensor)'}</td></tr>)}</tbody>
             </table>
           )}
           {detail.fault_events.length > 0 && (
