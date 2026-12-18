@@ -348,24 +348,39 @@ class PackPilotService:
             if baud:
                 self.selected_baud = baud
             self.session_id = getattr(transport, "session_id", self.session_id) or self.session_id
-            await transport.connect()
-            self.session_id = getattr(transport, "session_id", self.session_id) or self.session_id
-            # S4 handshake: HELLO -> ACK + DEVICE_READY, protocol v1 check
+            # S4 handshake: HELLO -> ACK + DEVICE_READY, protocol v1 check.
+            # U8 (H2): a hardware session exists only after a completed handshake. Any
+            # failure (no ACK in time, link error, refusal) leaves no transport behind,
+            # so a port that opens but never answers is never "connected hardware" and
+            # can never commission a profile READY or run a batch.
             from app.schemas.protocol import HelloCommand
 
-            ack, events = await transport.send(HelloCommand(seq=self._seq()))
+            try:
+                await transport.connect()
+                self.session_id = getattr(transport, "session_id", self.session_id) or self.session_id
+                ack, events = await transport.send(HelloCommand(seq=self._seq()))
+            except Exception as e:  # noqa: BLE001 - CommandTimeout, SerialDisconnected, OS errors
+                await self._drop_unconfirmed_transport(transport)
+                raise RuntimeError(f"hardware_handshake_failed:{e}") from e
             ready = [e for e in events if e.type == "DEVICE_READY"]
             if not ack.ok or not ready:
-                await transport.disconnect()
-                self.transport = None
+                await self._drop_unconfirmed_transport(transport)
                 raise RuntimeError("hardware_handshake_failed")
             if ready[0].protocol_version is not None and ready[0].protocol_version != 1:  # type: ignore[attr-defined]
-                await transport.disconnect()
-                self.transport = None
+                await self._drop_unconfirmed_transport(transport)
                 raise RuntimeError("protocol_version_mismatch")
             self._process_events(events)
         await self._broadcast_state()
         return self.snapshot()
+
+    async def _drop_unconfirmed_transport(self, transport) -> None:
+        """Close a hardware transport whose handshake did not complete and forget it."""
+        try:
+            await transport.disconnect()
+        except Exception:  # noqa: BLE001 - closing a half-open port must not mask the cause
+            pass
+        self.transport = None
+        self.selected_port = None
 
     def _resolve_orphaned_batches(self) -> None:
         with self.Session() as s:
