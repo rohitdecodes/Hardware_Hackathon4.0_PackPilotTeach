@@ -26,7 +26,6 @@ interface Props {
 }
 
 export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome, pending, runAction, onSaveProfile, onCommission }: Props) {
-  const sourceLabel = (snapshot?.source ?? 'simulator').toUpperCase()
   const [productId, setProductId] = useState<number>(1)
   const [target, setTarget] = useState<string>('5')
   const targetNum = Number(target)
@@ -44,7 +43,6 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
   return (
     <div>
       <h1 className="text-2xl font-bold">Run Batch</h1>
-      <p className="mt-1 text-sm text-slate-600">Source: <strong>{sourceLabel}</strong>{snapshot?.source === 'hardware' && !snapshot.connected ? ' · NOT CONNECTED — controls disabled until DEVICE_READY' : ''}</p>
 
       <section className="mt-5 rounded bg-white p-5 shadow-sm" aria-label="Setup">
         <div className="grid gap-4 sm:grid-cols-3">
@@ -106,7 +104,6 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="font-bold">{displayed.lot_number}</h2>
             <StatusBadge value={result} />
-            <span className="text-xs font-bold text-amber-700">{displayed.source.toUpperCase()}</span>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4 text-center">
             <Counter label="Inspected" value={displayed.inspected_count} />
@@ -146,7 +143,7 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
             <p role="alert" className="mt-4 font-semibold text-red-800">CONNECTION LOST — batch unresolved. Do not resume automatically; reconcile with the device and operator first.</p>
           )}
           {['REJECT', 'INCONSISTENT', 'FAULT', 'PAUSED', 'ABORTED'].includes(result) && (
-            <p role="alert" className="mt-4 font-semibold text-red-800">{result}: {displayed.reject_reason ?? 'batch did not pass'} — no automatic restart. Use Reset in Simulator Tools if eligible, then re-home.</p>
+            <p role="alert" className="mt-4 font-semibold text-red-800">{result}: {displayed.reject_reason ?? 'batch did not pass'} — no automatic restart. {displayed.source === 'simulator' ? 'Use Reset fault in Simulator tools if eligible, then re-home.' : 'Resolve the cause at the machine, then re-home before a new batch.'}</p>
           )}
         </section>
       )}

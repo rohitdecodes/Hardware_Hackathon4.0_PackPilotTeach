@@ -38,12 +38,15 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] `lib/labels.ts`: readable labels for classification reasons, servo states, fault codes, event types; original code always returned; unknown codes shown verbatim; machine states / PASS / REJECT / UNKNOWN / execution / quality not translated
   - [x] Tests: 26 pass (12 new: labels, Disclosure mount/aria, Stepper, KeyValueGrid, ProgressBar, PageHeader context, sidebar footer has no phase text, source toggle names + pressed state); lint, typecheck, build pass; App.tsx logic section byte-identical
   - [x] Before/after screenshots: all pages 1366×768 + 390×844, hardware-not-connected, full sort_mixed 10-item run (running / gate-close / terminal), Overview 1024 / 1440, mobile drawer open, simulator tools open
-- [ ] F4 — remaining hardcoded source wording on pages (Overview "Simulator" card / "— SIMULATION ONLY" / "(SIMULATOR)", Live State sensor tiles, "Reset in Simulator Tools" advice, page "Source:" lines) → real `snapshot.source` / `batch.source`; separate tested commit
-- [x] F5 — `pocketLabel(index)` 0–7 → P1–P8, else "—" (`lib/pocket.ts`, with `POCKET_COUNT`) — **awaiting review**
-  - [x] Live State "Current pocket" now P-label (was raw index: "4" while P5 was highlighted); wheel nodes, Run Batch and Recent Batches item tables use the same helper (previously inline `+ 1`, unchanged output)
-  - [x] Tests: `pocket.test.ts` (0→P1, 4→P5, 7→P8; null / undefined / -1 / 8 / 1.5 / NaN → "—"), `LiveState.test.tsx` (text names the highlighted pocket; P1; unreported pocket → "—" and nothing highlighted). Verified the regression tests fail against the old line (2 failures) and pass with the fix; 31/31 pass, lint / typecheck / build pass
-  - [x] Raw event JSON keeps the protocol's zero-based `pocket` (unchanged, by design); event summaries will use `pocketLabel` in U3b
-  - [x] After screenshot: full sort_mixed run, Live State running shows "Current pocket: P6" with P6 highlighted
+- [x] F4 — no hardcoded simulator / development-phase wording; source labels from reported data — **awaiting review**
+  - [x] Overview: "Simulator" tile → "Device" (`Connected · Simulator|Hardware` from `snapshot.source`, icon follows source); profile tile no longer appends a hardcoded "— SIMULATION ONLY" (real `calibration_status` stays in the hint); active-batch source tag removed (mode strip covers it); last batch "(SIMULATOR)" → `SourceTag` from `batch.source`; fault callout drops "(simulated instruction in Phase 1)", safety instruction and "do not auto-resume" kept
+  - [x] Live State: one source-neutral description; "Source:" row and "(SIMULATOR)" headings removed; "simulated … see event feed" sensor tiles replaced by values from the latest received `SENSOR_RAW` event only (raw `true` / `false`, marked stale after disconnect), otherwise "Not reported"; servo / destination caveat kept
+  - [x] Run Batch: "Source:" line and active-batch source label removed; fault advice follows `batch.source` — simulator: "Use Reset fault in Simulator tools if eligible, then re-home."; hardware: "Resolve the cause at the machine, then re-home before a new batch." ("no automatic restart" kept in both)
+  - [x] Recent Batches: empty state no longer says "simulated"; source column, filter and detail heading kept (historical records can be either source)
+  - [x] Shell: once connected, header text, mode strip choice and toggle highlight follow `snapshot.source` instead of the toggle, which resets to Simulator on page reload (previously a reload with hardware connected showed "SIMULATOR MODE"). Strip wording unchanged; `sourceMode` state, connect flow, switching lock and Simulator tools visibility unchanged
+  - [x] `lib/source.ts` `sourceName()` — names only known sources, never defaults to simulator
+  - [x] Tests: `features/sourceWording.test.tsx` (11) — hardware Overview / Live State / Run Batch contain no simulator or phase wording; simulator batch keeps its own label; fault guidance keeps safety text; sensors only from SENSOR_RAW + stale marking; hardware vs simulator fault advice; App with hardware already connected shows the hardware strip, header and pressed toggle. 10/11 fail against the previous code (the 11th tests the new helper); 42/42 pass, lint / typecheck / build pass
+  - [x] Before / after screenshots: disconnected pages, hardware-not-connected (Overview / Run / Live), sort_mixed 10-item run, sort_hard_fault run, all pages after fault at 1366 + 390
 - [ ] U2-R3 — Overview to the new direction
   - [ ] Page-level type/mono cleanup carried over from U2-R1; sentence-case "Last batch"
   - [ ] Machine state + required operator action first; backend / device / profile as one compact system row
@@ -98,7 +101,7 @@ API endpoints and request / response shapes; WebSocket handling and reconnect; A
 4. F1 and F2 — separate functional commits with regression tests before U3a is accepted; safety and no-auto-resume rules preserved.
 5. Reference PNGs — committed separately under `design-references/`, excluded from the frontend build.
 
-Execution order: U2-R2 ✓ → F5 ✓ → F4 → U2-R3 → F6 → U3b → F1 → F2 → U3a → U4 → U5 → U6 → U7 → U8 (stop for review after each).
+Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 → F6 → U3b → F1 → F2 → U3a → U4 → U5 → U6 → U7 → U8 (stop for review after each).
 
 ## Decisions (U2-R0, approved)
 1. Single global mode strip — yes (header tag removed in U2-R1; per-page "Source:" lines removed in U3a/U3b).
@@ -121,9 +124,9 @@ Execution order: U2-R2 ✓ → F5 ✓ → F4 → U2-R3 → F6 → U3b → F1 →
 ## Functional bug backlog — tracked separately, NOT changed during the visual redesign
 Each fix needs its own scoped commit with tests. F1, F2, F4, F5, F6 are approved and scheduled above; F3 and F7 still need a decision.
 - F1: after completion, Run Batch stays on DRAINING/UNRESOLVED and Create stays disabled until reload (`refresh()` never clears `batch` when the snapshot has no batch).
-- F2: FAULT/PAUSED batch remains active after disconnect + reconnect; Reset then returns `invalid_state:READY`; "New batch setup" is undone by the next snapshot.
+- F2: FAULT/PAUSED batch remains active after disconnect + reconnect; Reset then returns `invalid_state:READY`; "New batch setup" is undone by the next snapshot. Reproduced again during F4 screenshots (a run on a DB whose last batch faulted could not create a new batch). Related gap for the F2 fix: in hardware mode the dashboard offers no Reset fault control (Reset lives only under Simulator tools), although `/api/device/reset` targets the active transport.
 - F3: batches persist scenario `normal` because `createBatch` does not send the selected scenario.
-- F4: hardcoded simulator/phase wording shown in hardware mode (Overview cards, Live State sensor tiles, "Reset in Simulator Tools" advice, "Phase 1/2" text).
+- F4 (fixed: shell part in U2-R2, pages in the F4 commit): hardcoded simulator/phase wording shown in hardware mode (Overview cards, Live State sensor tiles, "Reset in Simulator Tools" advice, "Phase 1/2" text).
 - F5 (fixed, F5 commit): Live State "Current pocket: N" showed the raw 0-based index while the highlighted pocket was P(N+1). Contract verified (0–7); fix is display-only via `pocketLabel`.
 - F6 (found in U2): "Completed / Pass / Reject" mislabels `/api/batches/summary` — `total` counts every batch record (including running/created), `pass` counts legacy `result == PASS` (includes COMPLETED / REJECTS_PRESENT batches), `reject` counts REJECT/INCONSISTENT/FAULT batches. Label kept verbatim. Related: Overview shows "No batches yet" when the backend is unreachable (pre-existing).
 - F7 (found in U2): batch timestamps are stored UTC but returned without an offset (SQLite drops tzinfo), so `new Date()` would shift them to local time. UI shows the raw stored value (`YYYY-MM-DD HH:MM:SS`) without conversion.

@@ -116,6 +116,10 @@ export function App() {
   }, [pending, refresh])
 
   const connected = Boolean(snapshot?.connected)
+  // Display only (F4): once connected, source labels follow the source the backend reports,
+  // not the toggle (which resets to Simulator on reload). Selection state is unchanged.
+  const shownMode: 'simulator' | 'hardware' =
+    connected && (snapshot?.source === 'hardware' || snapshot?.source === 'simulator') ? snapshot.source : sourceMode
 
   const goTo = (id: Page) => { setPage(id); setNavOpen(false) }
   const fieldCls = 'h-9 rounded-control border border-line-input bg-surface px-2.5 text-body text-ink'
@@ -207,7 +211,7 @@ export function App() {
             <span aria-hidden className="basis-full lg:hidden" />
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <StatusBadge value={snapshot?.state ?? 'DISCONNECTED'} />
-              <span className="text-body font-medium text-ink">{connected ? `${sourceMode === 'hardware' ? 'Hardware' : 'Simulator'} connected` : 'Not connected'}</span>
+              <span className="text-body font-medium text-ink">{connected ? `${shownMode === 'hardware' ? 'Hardware' : 'Simulator'} connected` : 'Not connected'}</span>
               {snapshot?.device_id && (
                 <span className="min-w-0 text-meta text-ink-2">
                   Device: <span className="font-mono text-ink">{snapshot.device_id}</span> · FW <span className="font-mono text-ink">{snapshot.fw ?? '—'}</span> · Port <span className="font-mono text-ink">{snapshot.port || selectedPort || '—'}</span>
@@ -219,9 +223,9 @@ export function App() {
               <span role="group" aria-label="Device source"
                 className="inline-flex h-9 gap-0.5 rounded-control border border-line-input bg-sunken p-0.5">
                 {(['simulator', 'hardware'] as const).map((mode) => (
-                  <button key={mode} type="button" disabled={connected || pending !== null} aria-pressed={sourceMode === mode}
+                  <button key={mode} type="button" disabled={connected || pending !== null} aria-pressed={shownMode === mode}
                     onClick={mode === 'simulator' ? () => setSourceMode('simulator') : () => { setSourceMode('hardware'); void loadPorts() }}
-                    className={`inline-flex items-center gap-1.5 rounded-[4px] px-3 text-helper font-semibold transition-colors disabled:cursor-not-allowed ${sourceMode === mode
+                    className={`inline-flex items-center gap-1.5 rounded-[4px] px-3 text-helper font-semibold transition-colors disabled:cursor-not-allowed ${shownMode === mode
                       ? `${mode === 'simulator' ? 'bg-sim' : 'bg-accent'} text-white shadow-raised`
                       : 'text-ink-2 enabled:hover:bg-surface enabled:hover:text-ink disabled:text-ink-3'}`}>
                     {mode === 'simulator' ? <FlaskConical size={14} aria-hidden /> : <Cpu size={14} aria-hidden />}
@@ -262,7 +266,7 @@ export function App() {
             </div>
           </div>
           {/* Single global source disclosure (wording unchanged). */}
-          {sourceMode === 'simulator' ? (
+          {shownMode === 'simulator' ? (
             <div role="status" className={`${stripCls} ${TONE_STRIP.sim}`}>
               <FlaskConical size={15} aria-hidden className="mt-0.5 shrink-0" /> SIMULATOR MODE — NOT CONNECTED TO PHYSICAL HARDWARE
             </div>

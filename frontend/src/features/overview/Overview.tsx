@@ -1,4 +1,4 @@
-import { AlertOctagon, DoorClosed, PlayCircle, Server, FlaskConical, Gauge, Package } from 'lucide-react'
+import { AlertOctagon, Cpu, DoorClosed, PlayCircle, Server, FlaskConical, Gauge, Package } from 'lucide-react'
 import type { Batch, Product, Snapshot } from '../../types/api'
 import { StatusBadge } from '../../components/StatusBadge'
 import { Button } from '../../components/ui/Button'
@@ -7,6 +7,7 @@ import { EmptyState, PageHeader, Panel } from '../../components/ui/Panel'
 import { Metric, StatGroup } from '../../components/ui/Metric'
 import { SourceTag } from '../../components/ui/SourceTag'
 import { StatusTile } from '../../components/ui/StatusTile'
+import { sourceName } from '../../lib/source'
 
 interface Props {
   snapshot: Snapshot | null
@@ -29,7 +30,7 @@ export function Overview({ snapshot, backendOk, products, summary, onGoRun }: Pr
       {(batch?.result === 'FAULT' || batch?.result === 'PAUSED') && (
         <Callout role="alert" tone="bad" icon={AlertOctagon} className="mb-4">
           <strong>Operator action required:</strong> {batch.reject_reason ?? 'fault'} — do not auto-resume.
-          For feeler/jam faults, stop/power off the machine before clearing (simulated instruction in Phase 1).
+          For feeler/jam faults, stop/power off the machine before clearing.
         </Callout>
       )}
       {snapshot?.state === 'GATE_CLOSE_REQUIRED' && (
@@ -41,13 +42,13 @@ export function Overview({ snapshot, backendOk, products, summary, onGoRun }: Pr
       <section aria-label="Summary" className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatusTile label="Backend" icon={Server} tone={backendOk ? 'ok' : 'bad'}>{backendOk ? 'Connected' : 'Unavailable'}</StatusTile>
-          <StatusTile label="Simulator" icon={FlaskConical} tone={snapshot?.connected ? 'ok' : 'neutral'}>
-            {snapshot?.connected ? 'Connected · SIMULATOR' : 'Disconnected'}
+          <StatusTile label="Device" icon={snapshot?.connected && snapshot.source === 'hardware' ? Cpu : FlaskConical} tone={snapshot?.connected ? 'ok' : 'neutral'}>
+            {snapshot?.connected ? `Connected · ${sourceName(snapshot.source)}` : 'Disconnected'}
           </StatusTile>
           <StatusTile label="Machine state" icon={Gauge}><StatusBadge value={snapshot?.state ?? 'DISCONNECTED'} /></StatusTile>
           <StatusTile label="Active profile" icon={Package}
             hint={profile && <span className="font-mono">v{profile.profile_version} · {profile.calibration_status}</span>}>
-            {profile ? `${profile.name} — SIMULATION ONLY` : '—'}
+            {profile ? profile.name : '—'}
           </StatusTile>
         </div>
 
@@ -79,7 +80,6 @@ function ActiveBatch({ batch, snapshot }: { batch: Batch; snapshot: Snapshot | n
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-[15px] font-semibold text-ink">{batch.lot_number}</span>
         <StatusBadge value={batch.result} />
-        <SourceTag source={batch.source} />
       </div>
       <div className="mt-4 space-y-3">
         <CountBar label="Inspected" value={batch.inspected_count} target={batch.target} />
@@ -130,7 +130,7 @@ function LastBatch({ batch }: { batch: Batch }) {
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-[15px] font-semibold text-ink">{batch.lot_number}</span>
         <StatusBadge value={batch.result} />
-        <span className="text-xs font-semibold text-ink-2">(SIMULATOR)</span>
+        <SourceTag source={batch.source} />
       </div>
       <dl className="mt-2 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 text-[13px]">
         <dt className="text-ink-2">Execution</dt><dd><StatusBadge value={batch.execution_status ?? 'NOT_RECORDED'} /></dd>

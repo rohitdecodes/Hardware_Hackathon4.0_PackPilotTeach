@@ -38,7 +38,7 @@ export function RecentBatches({ batches }: { batches: Batch[] }) {
         <select aria-label="Quality filter" value={qualityFilter} onChange={(e) => setQualityFilter(e.target.value)} className="rounded border px-2 py-1"><option value="">All quality</option>{['ALL_PASS', 'REJECTS_PRESENT', 'NOT_EVALUATED'].map((s) => <option key={s} value={s}>{s}</option>)}</select>
       </div>
       {shown.length === 0 ? (
-        <p className="mt-4 rounded bg-white p-5 text-slate-500 shadow-sm">No batches yet. Run a simulated batch to see it here.</p>
+        <p className="mt-4 rounded bg-white p-5 text-slate-500 shadow-sm">No batches yet. Batches appear here once created in Run Batch.</p>
       ) : (
         <div className="mt-4 overflow-x-auto rounded bg-white shadow-sm">
           <table className="w-full text-left text-sm">
