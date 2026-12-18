@@ -157,3 +157,9 @@ test('a STALE profile explains why it needs commissioning again', () => {
   expect(screen.getByText(/STALE — re-commissioning required\./).closest('p')).toHaveTextContent(
     'Calibration-affecting values changed after v4 was commissioned by tech-a (steps_per_rev). v5 cannot run hardware until it is commissioned again.')
 })
+
+test('READY rules state that the server requires connected hardware, and the simulator note says so', () => {
+  setup(mkProduct({}), { source: 'simulator' })
+  expect(screen.getByLabelText('Save and READY rules')).toHaveTextContent('a connected hardware device (never the simulator)')
+  expect(screen.getByText(/Connected to the simulator\./)).toHaveTextContent('Mark READY is refused by the server unless a hardware device is connected.')
+})

@@ -26,7 +26,8 @@ MEASURED = {"steps_per_rev": 2048, "index_settle_ms": 50, "ir1_active_level": Tr
 
 
 def mark_ready(client):
-    # Test fixture: measured values + explicit commissioning confirmation
+    # Test fixture: measured values + explicit commissioning confirmation, on connected hardware (H2)
+    client.post("/api/device/connect", json={"mode": "hardware", "port": "FAKE0"})
     client.put("/api/products/1", json={"profile": MEASURED})
     r = client.post("/api/products/1/commission",
                     json={"technician": "test-tech", "evidence_note": "bench log #1", "confirmed": True})

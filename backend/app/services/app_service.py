@@ -659,6 +659,13 @@ class PackPilotService:
         """Mark a profile READY only with measured values + explicit confirmation."""
         from app.services.profile_readiness import assess_profile
 
+        # Release hardening (H2): READY attests measurements on the physical machine, so it
+        # is only granted while a hardware device is connected. The simulator (or no device)
+        # can never mark a profile READY, whatever values were entered.
+        if not self.connected:
+            raise RuntimeError("commissioning_requires_connected_hardware:not_connected")
+        if self.source != "hardware":
+            raise RuntimeError(f"commissioning_requires_connected_hardware:{self.source}")
         if not confirmed:
             raise ValueError("technician_confirmation_required")
         if not technician.strip() or not evidence_note.strip():

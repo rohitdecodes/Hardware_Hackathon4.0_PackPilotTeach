@@ -180,7 +180,7 @@ export function Commissioning({ product, pending, runAction, onSaveProfile, onCo
           {source === 'simulator' && (
             <p className="flex items-start gap-2 rounded-control border border-sim/40 bg-sim-soft px-3 py-2 text-helper text-ink">
               <FlaskConical size={16} aria-hidden className="mt-0.5 shrink-0 text-sim" />
-              Connected to the simulator. Simulator runs validate the software workflow only; they are not hardware measurements.
+              Connected to the simulator. Simulator runs validate the software workflow only; they are not hardware measurements. Mark READY is refused by the server unless a hardware device is connected.
             </p>
           )}
           <p className="flex items-start gap-2 rounded-control border border-warn/40 bg-warn-soft px-3 py-2 text-helper text-ink">
@@ -251,8 +251,8 @@ export function Commissioning({ product, pending, runAction, onSaveProfile, onCo
                     <span className="text-helper text-ink-2" role="status">{unsaved > 0 ? `${unsaved} unsaved change${unsaved === 1 ? '' : 's'}` : 'No unsaved changes'}</span>
                   </div>
                   <div className="mt-3 space-y-0.5 text-meta text-ink-2" aria-label="Save and READY rules">
-                    <p>Save measured values stores a new profile version (v{v + 1}); batches already run keep the profile snapshot they used.</p>
-                    <p>Mark READY is checked by the server on the saved version: technician, evidence, this confirmation, and every motion/sensor value measured and valid. Save first.</p>
+                    <p>Save measured values stores a new profile version (v{v + 1}); batches already run keep the profile snapshot they used. Changing a calibration value of a READY profile makes it STALE until commissioned again.</p>
+                    <p>Mark READY is checked by the server on the saved version: a connected hardware device (never the simulator), technician, evidence, this confirmation, and every motion/sensor value measured and valid. Save first.</p>
                     <p>Sorting readiness is separate: hardware sorting stays blocked until the servo values are measured.</p>
                   </div>
                 </>

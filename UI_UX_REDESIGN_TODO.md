@@ -212,6 +212,12 @@ Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3
   - [x] Commissioning shows "STALE — re-commissioning required" with the superseded version, technician and changed keys
   - [x] Tests: `tests/test_profile_versioning.py` (12; 9 fail on the previous backend), `Commissioning.test.tsx` (+1)
   - Found while testing (not changed, pre-existing): with the fake-serial hardware transport a batch stays DRAINING after the final exit (3 inspected / 3 exited / 0 in flight; never PASS). The existing `test_hardware_batch_passes_with_source_hardware` only asserts counts, so it does not catch this; the simulator path completes. To investigate in U8
+- [x] H2 — Simulator commissioning can never mark a profile READY — **implemented; awaiting review**
+  - [x] `commission_product` refuses unless a hardware device is connected: `commissioning_requires_connected_hardware:not_connected` / `:simulator` (HTTP 409), checked before the existing confirmation, technician / evidence and measured-values rules (unchanged)
+  - [x] Commissioning wording: READY rules list "a connected hardware device (never the simulator)"; the simulator note says Mark READY is refused by the server. Button rules unchanged (the server decides)
+  - [x] Test fixtures that commissioned without a device (`test_hardware_api.mark_ready`, `test_commissioning`) now connect the fake-serial hardware transport first
+  - [x] Tests: `tests/test_commissioning_guard.py` (5; 3 fail on the previous backend), `Commissioning.test.tsx` (+1)
+  - Decision to review: with no physical board, READY cannot be produced at all now, apart from the fake-serial hardware transport used by tests. This is intended: nothing in the dashboard can produce physical acceptance without a real device
 
 ## Functional bug backlog — tracked separately, NOT changed during the visual redesign
 Each fix needs its own scoped commit with tests. F1, F2, F4, F5, F6 are approved and scheduled above; F3 and F7 still need a decision.
