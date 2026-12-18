@@ -16,6 +16,10 @@ import { AnalyticsPanel } from './AnalyticsPanel'
 /** Legacy records (before Phase 3 sorting) have no counts / execution status: shown verbatim, never as 0. */
 const NOT_RECORDED = 'NOT_RECORDED'
 
+/** F3: simulator scenarios apply to simulator batches only; hardware batches have none. */
+export const scenarioText = (b: Pick<Batch, 'source' | 'scenario'>): string | null =>
+  b.source === 'hardware' ? 'n/a (hardware)' : b.scenario ?? null
+
 /** Stored timestamp shown as stored (UTC without offset, F7): no timezone conversion. */
 export const rawTimestamp = (iso: string | null | undefined) => (iso ? iso.replace('T', ' ').slice(0, 19) : null)
 
@@ -157,7 +161,7 @@ export function RecentBatches({ batches, products = [] }: { batches: Batch[]; pr
                         <td className="px-3 py-2"><StatusOr value={b.execution_status} fallback={NOT_RECORDED} /></td>
                         <td className="px-3 py-2"><StatusOr value={b.quality_status} fallback="NOT_EVALUATED" /></td>
                         <td className="px-3 py-2"><StatusBadge value={b.result} /></td>
-                        <td className="px-3 py-2 font-mono text-meta text-ink-2">{b.scenario}</td>
+                        <td className="px-3 py-2 font-mono text-meta text-ink-2">{scenarioText(b)}</td>
                       </tr>
                     )
                   })}
@@ -271,7 +275,7 @@ function BatchDetail({ detail, productName, headingRef, onClose, onError }: {
           { label: 'Product · profile', value: `${productName ?? `Product ${b.product_id}`} · v${b.profile_version}` },
           { label: 'Profile hash', value: b.profile_hash ? b.profile_hash.slice(0, 12) : null, mono: true },
           { label: 'Source', value: sourceName(b.source) },
-          { label: 'Scenario', value: b.scenario, mono: true },
+          { label: 'Scenario', value: scenarioText(b), mono: true },
           { label: 'Target', value: b.target },
           { label: 'Inspected', value: b.inspected_count },
           { label: 'Exits (exit detected)', value: b.exit_count },

@@ -218,6 +218,12 @@ Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3
   - [x] Test fixtures that commissioned without a device (`test_hardware_api.mark_ready`, `test_commissioning`) now connect the fake-serial hardware transport first
   - [x] Tests: `tests/test_commissioning_guard.py` (5; 3 fail on the previous backend), `Commissioning.test.tsx` (+1)
   - Decision to review: with no physical board, READY cannot be produced at all now, apart from the fake-serial hardware transport used by tests. This is intended: nothing in the dashboard can produce physical acceptance without a real device
+- [x] F3 — Simulator scenario stored against its batch — **implemented; awaiting review**
+  - [x] Cause: the device runs the scenario chosen at connect (applied at gate-open), but the batch stored the batch-start request field (the dashboard never sends it, so it was always `normal`)
+  - [x] `create_batch` records the connected simulator scenario; `gate_open_confirm` records it again when it is applied (covers a reconnect with another scenario between create and gate-open). The request field is still validated (unknown → 422) but never recorded instead of the device's scenario. Hardware batches unchanged in storage
+  - [x] Recent Batches shows `n/a (hardware)` for hardware batches instead of `normal`
+  - [x] Tests: `tests/test_batch_scenario.py` (5; 4 fail on the previous backend), `RecentBatches.test.tsx` (+1)
+  - Limitation: simulator records stored before this fix keep `normal` even if another scenario ran; they are not rewritten (no evidence of the real one)
 
 ## Functional bug backlog — tracked separately, NOT changed during the visual redesign
 Each fix needs its own scoped commit with tests. F1, F2, F4, F5, F6 are approved and scheduled above; F3 and F7 still need a decision.

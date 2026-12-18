@@ -1,7 +1,7 @@
 /** U4: Recent Batches filters, sorting, legacy values, batch detail, item timeline and exports. */
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Batch, BatchEvents, Product } from '../../types/api'
-import { RecentBatches, filterBatches, NO_FILTERS, rawTimestamp } from './RecentBatches'
+import { RecentBatches, filterBatches, NO_FILTERS, rawTimestamp, scenarioText } from './RecentBatches'
 
 const mk = (over: Partial<Batch>): Batch => ({
   id: 1, lot_number: 'SIM-AAA', product_id: 1, profile_version: 1, target: 10,
@@ -203,4 +203,9 @@ describe('batch detail', () => {
     fireEvent.click(within(d).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('region', { name: 'Batch detail' })).not.toBeInTheDocument()
   })
+})
+
+test('F3: scenario shows what the simulator ran; hardware batches have no simulator scenario', () => {
+  expect(scenarioText({ source: 'simulator', scenario: 'sort_mixed' })).toBe('sort_mixed')
+  expect(scenarioText({ source: 'hardware', scenario: 'normal' })).toBe('n/a (hardware)')
 })

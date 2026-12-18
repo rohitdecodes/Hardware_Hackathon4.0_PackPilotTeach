@@ -491,7 +491,9 @@ class PackPilotService:
             b = Batch(lot_number=lot, product_id=p.id, profile_version=p.profile_version,
                       profile_snapshot=snap, profile_hash=snap_hash, sort_snapshot=s_snap, sort_hash=s_hash,
                       target=target,
-                      source=src, scenario=scenario if src == "simulator" else "normal", result="CREATED")
+                      # F3: record the scenario the simulator device actually runs (chosen at connect).
+                      # The request field is still validated but never recorded in its place.
+                      source=src, scenario=self.scenario if src == "simulator" else "normal", result="CREATED")
             if gate_open_confirmed:
                 b.gate_open_confirmed_at = _now()
             s.add(b)
@@ -514,6 +516,8 @@ class PackPilotService:
         with self.Session() as s:
             b = s.get(Batch, batch_id)
             b.gate_open_confirmed_at = _now()  # type: ignore[union-attr]
+            if b.source == "simulator":  # type: ignore[union-attr]
+                b.scenario = self.scenario  # type: ignore[union-attr]  # F3: the scenario applied here
             s.commit()
         await self._broadcast_state()
         return self.get_batch(batch_id)
