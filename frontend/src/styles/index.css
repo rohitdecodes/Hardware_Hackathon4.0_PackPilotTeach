@@ -1,14 +1,83 @@
 @import "tailwindcss";
 
+/*
+ * PackPilot-Teach design tokens — "Precision Industrial Console".
+ * Grey-first surfaces; colour is reserved for actions and abnormal/status
+ * states, and every status colour is always paired with a text label.
+ */
 @theme {
-  --color-ink: #17202b;
-  --color-panel: #ffffff;
-  --color-bg: #eef1f4;
+  /* Surfaces */
+  --color-canvas: #f1f3f5;
+  --color-surface: #ffffff;
+  --color-sunken: #f7f8fa;
+  --color-line: #dde2e8;
+  --color-line-strong: #c4ccd6;
+
+  /* Text */
+  --color-ink: #111827;
+  --color-ink-2: #475467;
+  --color-ink-3: #667085;
+
+  /* Navigation shell */
+  --color-shell: #12181f;
+  --color-shell-2: #1c242e;
+  --color-shell-line: #2a3440;
+  --color-shell-ink: #e6eaef;
+  --color-shell-ink-2: #9aa6b4;
+
+  /* Primary action accent (teal, as before) */
   --color-accent: #0f766e;
-  --color-warn: #b45309;
-  --color-danger: #b91c1c;
-  --color-pass: #15803d;
-  --font-sans: "Segoe UI", system-ui, sans-serif;
+  --color-accent-hover: #115e59;
+  --color-accent-soft: #e6f4f2;
+
+  /* Status (always with text) */
+  --color-ok: #15803d;
+  --color-ok-soft: #ecfdf3;
+  --color-bad: #b42318;
+  --color-bad-soft: #fef3f2;
+  --color-warn: #b54708;
+  --color-warn-soft: #fffaeb;
+  --color-info: #1d4ed8;
+  --color-info-soft: #eff4ff;
+  --color-neutral: #475467;
+  --color-neutral-soft: #f2f4f7;
+
+  /* Device source */
+  --color-sim: #6941c6;
+  --color-sim-soft: #f4f3ff;
+  --color-hw: #0f766e;
+  --color-hw-soft: #e6f4f2;
+
+  /* Typography */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  /* Radii */
+  --radius-control: 6px;
+  --radius-panel: 8px;
 }
-body { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); }
-:focus-visible { outline: 3px solid #0f766e; outline-offset: 2px; }
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
