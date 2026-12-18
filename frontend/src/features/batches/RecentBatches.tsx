@@ -12,6 +12,7 @@ import { EmptyState, PageHeader, Panel } from '../../components/ui/Panel'
 import { KeyValueGrid } from '../../components/ui/KeyValueGrid'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { AnalyticsPanel } from './AnalyticsPanel'
+import { Timestamp } from '../../components/ui/Timestamp'
 
 /** Legacy records (before Phase 3 sorting) have no counts / execution status: shown verbatim, never as 0. */
 const NOT_RECORDED = 'NOT_RECORDED'
@@ -20,8 +21,6 @@ const NOT_RECORDED = 'NOT_RECORDED'
 export const scenarioText = (b: Pick<Batch, 'source' | 'scenario'>): string | null =>
   b.source === 'hardware' ? 'n/a (hardware)' : b.scenario ?? null
 
-/** Stored timestamp shown as stored (UTC without offset, F7): no timezone conversion. */
-export const rawTimestamp = (iso: string | null | undefined) => (iso ? iso.replace('T', ' ').slice(0, 19) : null)
 
 export const SORTS = {
   newest: 'Newest first',
@@ -136,7 +135,7 @@ export function RecentBatches({ batches, products = [] }: { batches: Batch[]; pr
               <table className="w-full min-w-[1000px] text-left text-helper" aria-label="Batch records">
                 <thead className="border-b border-line bg-sunken text-ink-2">
                   <tr>
-                    <th className="sticky left-0 z-10 bg-sunken px-4 py-2 font-medium">Lot · started (stored)</th>
+                    <th className="sticky left-0 z-10 bg-sunken px-4 py-2 font-medium">Lot · started</th>
                     <th className="px-3 py-2 font-medium">Product · profile</th><th className="px-3 py-2 font-medium">Source</th>
                     <th className="px-3 py-2 text-right font-medium">Target</th><th className="px-3 py-2 text-right font-medium">Inspected</th>
                     <th className="px-3 py-2 text-right font-medium">Exits</th><th className="px-3 py-2 text-right font-medium">PASS</th>
@@ -152,7 +151,7 @@ export function RecentBatches({ batches, products = [] }: { batches: Batch[]; pr
                       <tr key={b.id} className={sel ? 'bg-accent-soft' : 'hover:bg-sunken'} aria-current={sel ? 'true' : undefined}>
                         <td className={`sticky left-0 z-10 whitespace-nowrap px-4 py-2 ${sel ? 'bg-accent-soft' : 'bg-surface'}`}>
                           <LotButton batch={b} loading={loadingId === b.id} onOpen={open} />
-                          <span className="block whitespace-nowrap text-meta text-ink-2 tabular-nums">{rawTimestamp(b.started_at) ?? 'Not started'}</span>
+                          <span className="block whitespace-nowrap text-meta text-ink-2"><Timestamp iso={b.started_at} fallback="Not started" /></span>
                         </td>
                         <td className="whitespace-nowrap px-3 py-2">{productName(b.product_id) ?? `Product ${b.product_id}`} <span className="text-ink-2">· v{b.profile_version}</span></td>
                         <td className="whitespace-nowrap px-3 py-2">{sourceName(b.source)}</td>
@@ -175,7 +174,7 @@ export function RecentBatches({ batches, products = [] }: { batches: Batch[]; pr
                     <LotButton batch={b} loading={loadingId === b.id} onOpen={open} />
                     <StatusBadge value={b.result} />
                   </div>
-                  <p className="mt-1 text-meta text-ink-2 tabular-nums">{rawTimestamp(b.started_at) ?? 'Not started'} · {sourceName(b.source)} · {productName(b.product_id) ?? `Product ${b.product_id}`} v{b.profile_version}</p>
+                  <p className="mt-1 text-meta text-ink-2"><Timestamp iso={b.started_at} fallback="Not started" /> · {sourceName(b.source)} · {productName(b.product_id) ?? `Product ${b.product_id}`} v{b.profile_version}</p>
                   <dl className="mt-2 grid grid-cols-5 gap-2 text-center text-meta">
                     {([['Target', b.target], ['Insp.', b.inspected_count], ['Exits', b.exit_count], ['PASS', b.pass_count ?? NOT_RECORDED], ['REJECT', b.reject_count ?? NOT_RECORDED]] as const).map(([k, v]) => (
                       <div key={k} className="min-w-0 rounded-control bg-sunken px-1 py-1.5"><dt className="text-ink-2">{k}</dt><dd className="truncate text-body font-semibold text-ink tabular-nums">{v}</dd></div>
@@ -284,14 +283,14 @@ function BatchDetail({ detail, productName, headingRef, onClose, onError }: {
           { label: 'REJECT (route commanded)', value: legacy(b.reject_count) },
           { label: 'Unknown', value: legacy(b.unknown_count) },
           { label: 'Reason', value: b.reject_reason ?? '—' },
-          { label: 'Started (stored)', value: rawTimestamp(b.started_at) },
-          { label: 'Ended (stored)', value: rawTimestamp(b.ended_at) },
+          { label: 'Started', value: b.started_at ? <Timestamp iso={b.started_at} /> : null },
+          { label: 'Ended', value: b.ended_at ? <Timestamp iso={b.ended_at} /> : null },
           { label: 'Duration', value: duration },
           { label: 'Final drain completed', value: b.final_drain_completed ? 'Yes' : 'No' },
-          { label: 'Gate open confirmed (operator)', value: rawTimestamp(b.gate_open_confirmed_at) },
-          { label: 'Gate closed confirmed (operator)', value: rawTimestamp(b.gate_closed_confirmed_at) },
+          { label: 'Gate open confirmed (operator)', value: b.gate_open_confirmed_at ? <Timestamp iso={b.gate_open_confirmed_at} /> : null },
+          { label: 'Gate closed confirmed (operator)', value: b.gate_closed_confirmed_at ? <Timestamp iso={b.gate_closed_confirmed_at} /> : null },
         ]} />
-        <p className="-mt-3 text-meta text-ink-2">Times are shown as stored, without timezone conversion. Gate confirmations are operator acknowledgements, not sensor readings.</p>
+        <p className="-mt-3 text-meta text-ink-2">Times are stored in UTC and shown in this computer's local time with the UTC offset (hover for UTC). Gate confirmations are operator acknowledgements, not sensor readings.</p>
 
         {detail.fault_events.length > 0 && (
           <div role="alert" className="rounded-panel border border-bad bg-bad-soft p-4 text-ink">
@@ -302,7 +301,7 @@ function BatchDetail({ detail, productName, headingRef, onClose, onError }: {
                   <strong>{faultLabel(f.code).label}</strong> <span className="font-mono text-meta text-ink-2">{f.code}</span>
                   {f.pocket != null && <> · {pocketLabel(f.pocket)}</>}
                   {f.device_seq != null && <> · seq {f.device_seq}</>}
-                  <> · raised {rawTimestamp(f.raised_at)} (stored)</>
+                  <> · raised <Timestamp iso={f.raised_at} /></>
                 </li>
               ))}
             </ul>

@@ -1,7 +1,7 @@
 /** U4: Recent Batches filters, sorting, legacy values, batch detail, item timeline and exports. */
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Batch, BatchEvents, Product } from '../../types/api'
-import { RecentBatches, filterBatches, NO_FILTERS, rawTimestamp, scenarioText } from './RecentBatches'
+import { RecentBatches, filterBatches, NO_FILTERS, scenarioText } from './RecentBatches'
 
 const mk = (over: Partial<Batch>): Batch => ({
   id: 1, lot_number: 'SIM-AAA', product_id: 1, profile_version: 1, target: 10,
@@ -87,12 +87,15 @@ describe('batch list', () => {
     expect(within(legacy).getByText('NOT_EVALUATED')).toBeInTheDocument()
   })
 
-  test('stored timestamps are shown as stored; profile version is the batch snapshot, not the current product', () => {
+  test('F7: stored UTC times are shown in local time with the offset; profile version is the batch snapshot', () => {
     render(<RecentBatches batches={[BATCHES[0]]} products={products} />)
     const row = within(screen.getByRole('table', { name: 'Batch records' })).getAllByRole('row')[1]
-    expect(row).toHaveTextContent('2026-12-18 04:27:07')
+    // test zone is pinned to UTC; a value without an offset is read as UTC, never as local
+    expect(row).toHaveTextContent('2026-12-18 04:27:07 UTC')
+    const t = row.querySelector('time')!
+    expect(t).toHaveAttribute('datetime', '2026-12-18T04:27:07.408Z')
+    expect(t).toHaveAttribute('title', '2026-12-18 04:27:07 UTC')
     expect(row).toHaveTextContent('M3 hex nut · v1')
-    expect(rawTimestamp('2026-12-18T23:59:59.9')).toBe('2026-12-18 23:59:59')
   })
 
   test('narrow screens get record cards with the same lots and the legacy wording', () => {
@@ -127,6 +130,8 @@ describe('batch detail', () => {
     const d = await openLot('SIM-CCC')
     expect(within(d).getByRole('heading', { name: /SIM-CCC — batch record/ })).toBeInTheDocument()
     expect(within(d).getByText('Duration').nextSibling).toHaveTextContent('8.9 s')
+    expect(within(d).getByText('Ended').nextSibling).toHaveTextContent('2026-12-18 04:27:16 UTC')
+    expect(within(d).getByText(/Times are stored in UTC and shown in this computer's local time/)).toBeInTheDocument()
     const rows = within(within(d).getByRole('table', { name: 'Item timeline' })).getAllByRole('row').slice(1)
     expect(rows.map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual(['#1', '#2'])
     expect(rows[1]).toHaveTextContent('Feeler trippedFEELER_TRIP')
@@ -151,7 +156,7 @@ describe('batch detail', () => {
     const d = await openLot('HW-BBB')
     const alert = within(d).getByRole('alert')
     expect(alert).toHaveTextContent('Faults: FEELER_UNSAFE')
-    expect(alert).toHaveTextContent('P3 · seq 9 · raised 2026-12-18 04:30:00 (stored)')
+    expect(alert).toHaveTextContent('P3 · seq 9 · raised 2026-12-18 04:30:00 UTC')
     expect(alert).toHaveTextContent('Safe recovery: isolate power before reaching into the mechanism; reconcile any pending item, re-home/purge as required. No automatic resume after fault or disconnect.')
   })
 
@@ -208,4 +213,14 @@ describe('batch detail', () => {
 test('F3: scenario shows what the simulator ran; hardware batches have no simulator scenario', () => {
   expect(scenarioText({ source: 'simulator', scenario: 'sort_mixed' })).toBe('sort_mixed')
   expect(scenarioText({ source: 'hardware', scenario: 'normal' })).toBe('n/a (hardware)')
+})
+
+test('F7: a missing time stays "Not reported", never an empty or invented value', async () => {
+  const open = mk({ id: 9, lot_number: 'SIM-OPEN', ended_at: null, gate_closed_confirmed_at: null })
+  fetchMock.mockImplementation(() => ok(events(open)))
+  render(<RecentBatches batches={[open]} products={products} />)
+  await act(async () => { fireEvent.click(within(screen.getByRole('table', { name: 'Batch records' })).getByRole('button', { name: 'SIM-OPEN' })) })
+  const d = screen.getByRole('region', { name: 'Batch detail' })
+  expect(within(d).getByText('Ended').nextSibling).toHaveTextContent('Not reported')
+  expect(within(d).getByText('Gate closed confirmed (operator)').nextSibling).toHaveTextContent('Not reported')
 })

@@ -1,5 +1,8 @@
 import '@testing-library/jest-dom/vitest'
 
+// F7: timestamps render in local time; pin the zone so component tests are deterministic.
+;(globalThis as unknown as { process: { env: Record<string, string> } }).process.env.TZ = 'UTC'
+
 /*
  * Tests never reach a real backend. Without this, a locally running API on
  * 127.0.0.1:8000 answers <App/>'s requests after the jsdom environment has been

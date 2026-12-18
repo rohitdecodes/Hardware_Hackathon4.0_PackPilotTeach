@@ -52,6 +52,19 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def iso_utc(dt: datetime | None) -> str | None:
+    """F7: ISO-8601 with an explicit UTC offset (``+00:00``).
+
+    Every timestamp is written as UTC; SQLite hands it back without tzinfo, so a
+    naive value is UTC by construction and is labelled as such, never re-shifted.
+    """
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).isoformat()
+
+
 def product_dict(p: Product) -> dict:
     from app.services.profile_readiness import assess_profile
 
@@ -102,11 +115,11 @@ def batch_dict(b: Batch) -> dict:
             "sort_snapshot": json.loads(getattr(b, "sort_snapshot", "{}") or "{}"),
             "sort_hash": getattr(b, "sort_hash", None),
             "source": b.source, "scenario": b.scenario,
-            "started_at": b.started_at.isoformat() if b.started_at else None,
-            "ended_at": b.ended_at.isoformat() if b.ended_at else None,
+            "started_at": iso_utc(b.started_at),
+            "ended_at": iso_utc(b.ended_at),
             "duration_ms": b.duration_ms,
-            "gate_open_confirmed_at": b.gate_open_confirmed_at.isoformat() if b.gate_open_confirmed_at else None,
-            "gate_closed_confirmed_at": b.gate_closed_confirmed_at.isoformat() if b.gate_closed_confirmed_at else None,
+            "gate_open_confirmed_at": iso_utc(b.gate_open_confirmed_at),
+            "gate_closed_confirmed_at": iso_utc(b.gate_closed_confirmed_at),
             "final_drain_completed": b.final_drain_completed}
 
 
@@ -752,9 +765,9 @@ class PackPilotService:
                                  "destination_confirmed": c.destination_confirmed,
                                  "pulse_ms": c.pulse_ms, "dt_ms": c.dt_ms} for c in cycles],
                 "item_events": [{"id": e.id, "device_seq": e.device_seq, "pocket": e.pocket, "item_seq": e.item_seq, "event_type": e.event_type,
-                                 "pulse_ms": e.pulse_ms, "received_at": e.received_at.isoformat()} for e in items],
+                                 "pulse_ms": e.pulse_ms, "received_at": iso_utc(e.received_at)} for e in items],
                 "fault_events": [{"id": f.id, "code": f.code, "pocket": f.pocket, "device_seq": f.device_seq,
-                                  "raised_at": f.raised_at.isoformat()} for f in faults],
+                                  "raised_at": iso_utc(f.raised_at)} for f in faults],
                 "device_events": [{"id": e.id, "device_seq": e.device_seq, "event_type": e.event_type,
                                    "payload": json.loads(e.payload_json or "{}")} for e in devices],
             }
@@ -774,7 +787,7 @@ class PackPilotService:
                        "destination_confirmed": c.destination_confirmed, "pulse_ms": c.pulse_ms, "dt_ms": c.dt_ms}
                       for c in s.scalars(select(ItemCycle).order_by(ItemCycle.id)).all()]
             faults = [{"id": f.id, "code": f.code, "pocket": f.pocket, "device_seq": f.device_seq,
-                       "raised_at": f.raised_at.isoformat()} for f in s.scalars(select(FaultEvent).order_by(FaultEvent.id)).all()]
+                       "raised_at": iso_utc(f.raised_at)} for f in s.scalars(select(FaultEvent).order_by(FaultEvent.id)).all()]
         by_source: dict[str, int] = {}
         for b in batches:
             by_source[b["source"]] = by_source.get(b["source"], 0) + 1

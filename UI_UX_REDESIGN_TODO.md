@@ -224,9 +224,15 @@ Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3
   - [x] Recent Batches shows `n/a (hardware)` for hardware batches instead of `normal`
   - [x] Tests: `tests/test_batch_scenario.py` (5; 4 fail on the previous backend), `RecentBatches.test.tsx` (+1)
   - Limitation: simulator records stored before this fix keep `normal` even if another scenario ran; they are not rewritten (no evidence of the real one)
+- [x] F7 — UTC timestamps explicit and shown with the time zone — **implemented; awaiting review**
+  - [x] Backend `iso_utc`: every API timestamp (batch started / ended / gate confirmations, item `received_at`, fault `raised_at`, analytics faults, CSV exports via the same dicts) is ISO-8601 with `+00:00`. Stored values are unchanged (already UTC; SQLite drops tzinfo, so naive = UTC by construction)
+  - [x] Frontend `lib/time.ts` + `Timestamp`: a value without an offset (older records / older backend) is read as UTC, never as local; shown in this computer's local time with the offset (`2026-12-18 10:19:31 UTC+5:30`), UTC as tooltip, `<time datetime>`; unparseable values shown verbatim, missing stays "Not reported"
+  - [x] Recent Batches (list, cards, detail, fault list) and Overview last batch; "(stored)" labels and the "times shown as stored" note replaced with "stored in UTC, shown in local time with the UTC offset"
+  - [x] Tests: `tests/test_timestamps.py` (3; both API tests fail on the previous backend), `lib/time.test.ts` (3, explicit zones Asia/Kolkata / America/New_York / UTC), RecentBatches (+1, updated) and Overview (updated); test zone pinned to UTC in `test-setup.ts`
+  - Not changed: device uptime (`t`) in timelines is device time, not a clock time; commissioning time inside the profile JSON was already written with `+00:00`
 
 ## Functional bug backlog — tracked separately, NOT changed during the visual redesign
-Each fix needs its own scoped commit with tests. F1, F2, F4, F5, F6 are approved and scheduled above; F3 and F7 still need a decision.
+Each fix needs its own scoped commit with tests. F1–F7 are all approved and implemented above (F3 and F7 in Block 5).
 - F1 (fixed, F1 commit): after completion, Run Batch stays on DRAINING/UNRESOLVED and Create stays disabled until reload (`refresh()` never clears `batch` when the snapshot has no batch).
 - F2 (fixed in the F2 commit; hardware reset pending firmware): FAULT/PAUSED batch remains active after disconnect + reconnect; Reset then returns `invalid_state:READY`; "New batch setup" is undone by the next snapshot. Reproduced again during F4 screenshots (a run on a DB whose last batch faulted could not create a new batch). Related gap for the F2 fix: in hardware mode the dashboard offers no Reset fault control (Reset lives only under Simulator tools), although `/api/device/reset` targets the active transport.
 - F3: batches persist scenario `normal` because `createBatch` does not send the selected scenario.

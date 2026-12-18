@@ -1,4 +1,5 @@
 import { AlertOctagon, Cpu, DoorClosed, PlayCircle, Server, FlaskConical, Gauge, Package } from 'lucide-react'
+import { Timestamp } from '../../components/ui/Timestamp'
 import type { Batch, BatchOutcomes, BatchSummary, Product, Snapshot } from '../../types/api'
 import { StatusBadge } from '../../components/StatusBadge'
 import { Button } from '../../components/ui/Button'
@@ -141,14 +142,6 @@ function ActiveBatch({ batch, snapshot }: { batch: Batch; snapshot: Snapshot | n
   )
 }
 
-/**
- * Shows the stored timestamp as-is (seconds precision). Not converted with Date():
- * the API currently omits the UTC offset (backlog F7), so conversion would shift it.
- */
-function rawTimestamp(iso: string) {
-  return iso.replace('T', ' ').slice(0, 19)
-}
-
 function LastBatch({ batch }: { batch: Batch }) {
   const when = batch.ended_at ?? batch.started_at
   return (
@@ -162,7 +155,7 @@ function LastBatch({ batch }: { batch: Batch }) {
         <dt className="text-ink-2">Execution</dt><dd><StatusBadge variant="soft" value={batch.execution_status ?? 'NOT_RECORDED'} /></dd>
         <dt className="text-ink-2">Quality</dt><dd><StatusBadge variant="soft" value={batch.quality_status ?? 'NOT_EVALUATED'} /></dd>
         <dt className="text-ink-2">Items</dt><dd className="tabular-nums text-ink"><span className="font-semibold">{batch.exit_count}</span> exited / {batch.target} target</dd>
-        {when && <><dt className="text-ink-2">{batch.ended_at ? 'Ended' : 'Started'}</dt><dd className="tabular-nums text-ink">{rawTimestamp(when)}</dd></>}
+        {when && <><dt className="text-ink-2">{batch.ended_at ? 'Ended' : 'Started'}</dt><dd className="text-ink"><Timestamp iso={when} /></dd></>}
       </dl>
     </div>
   )

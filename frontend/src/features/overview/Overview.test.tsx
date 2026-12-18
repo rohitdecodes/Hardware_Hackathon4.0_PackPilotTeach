@@ -55,7 +55,7 @@ test('last batch keeps legacy fallbacks; older backend without outcomes shows no
   expect(screen.queryByText('3 / 2 / 1')).not.toBeInTheDocument()
   expect(screen.getByText('Outcome counts not reported by the backend.')).toBeInTheDocument()
   expect(screen.getByText('NOT RECORDED')).toBeInTheDocument()
-  expect(screen.getByText('2026-12-18 04:27:16')).toBeInTheDocument()
+  expect(screen.getByText('2026-12-18 04:27:16 UTC')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /Open Run Batch/ }))
   expect(onGoRun).toHaveBeenCalledOnce()
 })
