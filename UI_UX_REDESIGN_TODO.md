@@ -112,7 +112,7 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] Tests: backend `tests/test_fault_recovery.py` (17: disconnect FAULT / PAUSED / CREATED, orphaned-session batches, reset FAULT / PAUSED / no-fault, re-home after reset and reconnect, HOME refused in FAULT / faulted PAUSED, Safe stop + Home, stop never rewrites PASS, direct create / begin attempts, begin while disconnected, hardware reset refused, mirror and simulator contract); 13 fail on the pre-F2 backend (the 4 that pass guard preserved behaviour). Frontend: `faultRecovery.test.tsx` (6), sourceWording updated (1), batchReconcile F2 (1); all 8 fail on the pre-F2 Run Batch. Backend 120 passed + compileall; frontend 82/82, lint / typecheck / build; firmware host tests pass
   - [x] Live (simulator, sort_hard_fault, fresh DB): Home and Reset disabled until confirmed → Reset → ABORTED · FAULTED · NOT_EVALUATED · FEELER_UNSAFE, homed false, Start disabled → Home → New batch setup → next batch CREATED; DB matches
   - Hardware limitation (open): firmware has no protocol loop; RESET_FAULT / HOME / FAULT behaviour, safe reset preconditions and power isolation must be defined and bench-verified with the hardware team before a hardware reset control is enabled
-- [x] U3a — Run Batch (Block 3) — **implemented; awaiting review**
+- [x] U3a — Run Batch (Block 3) — **approved (`effb3fb`)**
   - [x] Page header: lot + profile description; profile select and target input in the header context (same aria-labels, validation, disabled-while-batch rule)
   - [x] Six-step display-only stepper (`workflowSteps`): Select profile → Set target → Home wheel → Create batch → Confirm gate open → Start batch; done / current / blocked derived only from existing booleans (blocked reasons: no profile, invalid target, not connected, fault reset required); no buttons inside
   - [x] Operator controls: Home / Create batch / Gate is open — confirm / New batch setup (same callbacks and enable rules); large primary "Start batch" with requirements stated beside it; separate red "Safe stop" (same visibility: RUNNING / GATE_CLOSE_REQUIRED; placeholder note otherwise); FaultRecovery, status messages and "Reset the fault before homing." unchanged in text and logic
@@ -123,7 +123,18 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] Per-page "Source:" line — already removed (F4)
   - [x] Tests: `RunBatch.u3a.test.tsx` (15: scoping CREATED / live / stored / late response / cards / Live State, stepper, Start / Safe stop / gate bar, commissioning disclosure); the 6 scoping tests fail on the pre-U3a code. `sourceWording` lot lookup now targets the batch heading (lot also appears in the header). Frontend 97/97 (twice), lint / typecheck / build; backend 120 passed
   - [x] Live (simulator, fresh DB): normal t3, sort_mixed t10 (7 PASS / 3 REJECT, COMPLETED · REJECTS_PRESENT), next batch CREATED shows no previous items, hard fault recovery panel; 390 / 768 / 1024 / 1366 / 1440 screenshots
-- [ ] U4 — Recent Batches + batch detail in the new style (filters, badges, structured timeline, exports; legacy `NOT_RECORDED` / `NOT_EVALUATED` kept; timestamps raw until F7)
+- [x] U4 — Recent Batches + batch detail (Block 4) — **implemented; awaiting review**
+  - [x] Page header + "Batch records" panel with "Showing N of M"; filter bar: lot search (new, client-side), Source / Execution / Quality (same aria-labels and options), Sort (Newest / Oldest / Lot A–Z / Most inspected / Most REJECT), Clear filters (keeps sort); "No matching batches" vs "No batches yet" empty states (existing wording kept)
+  - [x] Table (≥ 1024 px, own horizontal scroll, sticky lot column): lot + stored start time, product name · batch profile version (from the batch's own snapshot, not the current product), source, target / inspected / exits / PASS / REJECT (right-aligned), execution / quality / result badges, scenario; selected row highlighted. Row cards below 1024 px
+  - [x] Legacy records: missing counts / execution shown verbatim `NOT_RECORDED`, missing quality `NOT_EVALUATED` (never 0, never a badge); `NOT_RECORDED` sorts last for "Most REJECT"
+  - [x] Batch detail: header with result / execution / quality badges and source; exports CSV batch / items / faults + Printable certificate (same endpoints and file names; failures now shown in the error alert instead of an unhandled rejection); record grid (profile + hash, counts with route-commanded / exit-detected wording, reason, stored start / end, duration, final drain, operator gate confirmations); "times as stored" note (F7 not addressed)
+  - [x] Per-item timeline in item order with summary counts; columns classification → route commanded (+ servo state friendly + code) → exit detected (+ recorded IR2 pulse) → destination ("not confirmed (no downstream sensor)" kept); cards below 768 px
+  - [x] Faults: friendly label + code, pocket, seq, stored raise time; safe-recovery text unchanged
+  - [x] Device event log in a collapsed disclosure (seq order, device uptime, humanised event + code, summary)
+  - [x] A slower detail response for a previously clicked lot is ignored; detail heading is focused / scrolled into view
+  - [x] Tests: `RecentBatches.test.tsx` (13: sort, filters, legacy values, stored timestamps / profile version, cards, empty state, detail + timeline + event log, faults, legacy detail, exports + certificate, stale response, close)
+  - [x] Analytics line kept as-is (U6 scope)
+  - Observation (not changed): a batch's stored `scenario` is the create-request value (default `normal`), not the simulator's connect-time scenario, so a sort_mixed run is recorded as `normal`; shown verbatim
 - [ ] U5 — Commissioning polish (units, measured vs NOT_MEASURED tags) on top of U3a structure
 - [ ] U6 — Analytics block + simulator-tool labelling (Purge / Reset fault wording unchanged)
 - [ ] U7 — Responsive / accessibility / state polish (refinement plan §8 checklist; 390 / 768 / 1024 / 1366 / 1440)
@@ -150,7 +161,7 @@ API endpoints and request / response shapes; WebSocket handling and reconnect; A
 4. F1 and F2 — separate functional commits with regression tests before U3a is accepted; safety and no-auto-resume rules preserved.
 5. Reference PNGs — committed separately under `design-references/`, excluded from the frontend build.
 
-Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b ✓ → F1 ✓ → F2 ✓ → U3a ✓ → U4 → U5 → U6 → U7 → U8 (stop for review after each).
+Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b ✓ → F1 ✓ → F2 ✓ → U3a ✓ → U4 ✓ → U5 → U6 → U7 → U8 (stop for review after each).
 
 ## Decisions (U2-R0, approved)
 1. Single global mode strip — yes (header tag removed in U2-R1; per-page "Source:" lines removed in U3a/U3b).
@@ -182,6 +193,7 @@ Each fix needs its own scoped commit with tests. F1, F2, F4, F5, F6 are approved
 - F7 (found in U2): batch timestamps are stored UTC but returned without an offset (SQLite drops tzinfo), so `new Date()` would shift them to local time. UI shows the raw stored value (`YYYY-MM-DD HH:MM:SS`) without conversion.
 
 ## Non-visual changes made (for diff review)
+- U4: Recent Batches gains optional `products` prop (App passes the loaded products, for names only); export / certificate errors are caught and shown. No API change.
 - U3a: Run Batch gains optional `loadItems(batchId)` prop (App passes `api.batchEvents(id).item_cycles`, existing endpoint) and scopes displayed items to the batch id; Live State ignores device items while the snapshot batch is CREATED. No backend / API change.
 - U1: header device line shows `Port —` instead of a blank when the simulator reports no port (`??` → `||` on display string only).
 - F2: backend reset / stop / disconnect / connect / begin / create / home rules, simulator HOME and RESET_FAULT, host mirror FAULT_RESET, protocol doc recovery contract; Run Batch fault recovery + `onReset` prop (App passes `api.reset`).

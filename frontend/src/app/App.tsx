@@ -318,7 +318,7 @@ export function App() {
               onSaveProfile={api.updateProfile} onCommission={api.commission} />
           )}
           {page === 'live' && <LiveState snapshot={snapshot} events={events} />}
-          {page === 'batches' && <RecentBatches batches={batches} />}
+          {page === 'batches' && <RecentBatches batches={batches} products={products} />}
         </main>
       </div>
     </div>
