@@ -7,7 +7,7 @@ export function SourceTag({ source, className = '' }: { source: string; classNam
   const tone = s === 'hardware' ? 'hw' : s === 'simulator' ? 'sim' : 'neutral'
   const Icon = s === 'hardware' ? Cpu : FlaskConical
   return (
-    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-control border px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${TONE_SOFT[tone]} ${className}`}>
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-control border px-1.5 py-0.5 text-meta font-semibold uppercase tracking-wide ${TONE_SOFT[tone]} ${className}`}>
       <Icon size={12} aria-hidden /> {source.toUpperCase()}
     </span>
   )

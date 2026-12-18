@@ -1,5 +1,5 @@
 import type { Tone } from './ui/tones'
-import { TONE_DOT, TONE_SOFT } from './ui/tones'
+import { TONE_DOT, TONE_PILL, TONE_SOFT } from './ui/tones'
 
 /**
  * Maps existing machine states, batch results and outcome values to a tone.
@@ -23,10 +23,15 @@ export function statusTone(value: string): Tone {
   return TONES[value] ?? 'neutral'
 }
 
-export function StatusBadge({ value }: { value: string }) {
+/**
+ * `outlined` (default) is the primary weight, for machine state and batch result.
+ * `soft` is a lighter pill for secondary statuses (execution, quality, classification).
+ */
+export function StatusBadge({ value, variant = 'outlined' }: { value: string; variant?: 'outlined' | 'soft' }) {
   const tone = statusTone(value)
+  const look = variant === 'soft' ? `border-transparent ${TONE_PILL[tone]}` : TONE_SOFT[tone]
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-control border px-2 py-0.5 text-xs font-semibold tracking-wide ${TONE_SOFT[tone]}`}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-control border px-2 py-0.5 text-meta font-semibold tracking-wide ${look}`}>
       <span aria-hidden className={`size-1.5 rounded-full ${TONE_DOT[tone]}`} /> {value.replaceAll('_', ' ')}
     </span>
   )

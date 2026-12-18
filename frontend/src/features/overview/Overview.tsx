@@ -4,7 +4,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { Button } from '../../components/ui/Button'
 import { Callout } from '../../components/ui/Callout'
 import { EmptyState, PageHeader, Panel } from '../../components/ui/Panel'
-import { Metric } from '../../components/ui/Metric'
+import { Metric, StatGroup } from '../../components/ui/Metric'
 import { SourceTag } from '../../components/ui/SourceTag'
 import { StatusTile } from '../../components/ui/StatusTile'
 
@@ -85,12 +85,12 @@ function ActiveBatch({ batch, snapshot }: { batch: Batch; snapshot: Snapshot | n
         <CountBar label="Inspected" value={batch.inspected_count} target={batch.target} />
         <CountBar label="Exited" value={batch.exit_count} target={batch.target} />
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <StatGroup className="mt-4 grid-cols-2 md:grid-cols-4">
         <Metric label="In flight" value={batch.in_flight} />
         <Metric label="PASS (route commanded)" tone="ok" value={batch.pass_count ?? snapshot?.pass_count ?? 0} />
         <Metric label="REJECT (route commanded)" tone="bad" value={batch.reject_count ?? snapshot?.reject_count ?? 0} />
         <Metric label="Unknown" tone="neutral" value={batch.unknown_count ?? snapshot?.unknown_count ?? 0} />
-      </div>
+      </StatGroup>
       <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-ink-2">
         <span className="inline-flex items-center gap-1.5">Execution <StatusBadge value={batch.execution_status ?? 'UNRESOLVED'} /></span>
         <span className="inline-flex items-center gap-1.5">Quality <StatusBadge value={batch.quality_status ?? 'NOT_EVALUATED'} /></span>

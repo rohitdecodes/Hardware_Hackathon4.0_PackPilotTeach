@@ -4,19 +4,23 @@
  * PackPilot-Teach design tokens — "Precision Industrial Console".
  * Grey-first surfaces; colour is reserved for actions and abnormal/status
  * states, and every status colour is always paired with a text label.
+ * Contrast (WCAG 2.2 AA) checked for every text/surface and control-border pair:
+ * ink-3 >= 4.8:1 on all surfaces; line-input >= 3:1 against white/sunken.
  */
 @theme {
   /* Surfaces */
   --color-canvas: #f1f3f5;
   --color-surface: #ffffff;
   --color-sunken: #f7f8fa;
-  --color-line: #dde2e8;
-  --color-line-strong: #c4ccd6;
+  --color-line: #dde2e8;        /* dividers, panel borders (decorative) */
+  --color-line-strong: #c4ccd6; /* emphasised dividers */
+  --color-line-input: #808c9e;  /* form-control / toggle boundaries (>= 3:1) */
 
   /* Text */
-  --color-ink: #111827;
-  --color-ink-2: #475467;
-  --color-ink-3: #667085;
+  --color-ink: #111827;   /* primary text */
+  --color-ink-2: #475467; /* secondary text, labels (7.7:1) */
+  --color-ink-3: #5f6b7e; /* helper / metadata (>= 4.8:1 on every surface) */
+  --color-ink-4: #8a94a6; /* placeholders and decorative marks only (3:1) — never for essential text */
 
   /* Navigation shell */
   --color-shell: #12181f;
@@ -24,8 +28,9 @@
   --color-shell-line: #2a3440;
   --color-shell-ink: #e6eaef;
   --color-shell-ink-2: #9aa6b4;
+  --color-shell-input: #66738a; /* control boundaries on the dark shell (>= 3:1) */
 
-  /* Primary action accent (teal, as before) */
+  /* Primary action accent (teal) */
   --color-accent: #0f766e;
   --color-accent-hover: #115e59;
   --color-accent-soft: #e6f4f2;
@@ -52,6 +57,26 @@
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, "SFMono-Regular", Menlo, monospace;
 
+  /* Type scale (size / line height). Use these instead of ad-hoc text-[..px]. */
+  --text-page: 1.5rem;          /* 24 — page title */
+  --text-page--line-height: 2rem;
+  --text-page--font-weight: 600;
+  --text-section: 1rem;         /* 16 — section / panel title */
+  --text-section--line-height: 1.5rem;
+  --text-section--font-weight: 600;
+  --text-card: 0.875rem;        /* 14 — card / tile title, labels */
+  --text-card--line-height: 1.25rem;
+  --text-body: 0.875rem;        /* 14 — body */
+  --text-body--line-height: 1.375rem;
+  --text-helper: 0.8125rem;     /* 13 — helper, descriptions */
+  --text-helper--line-height: 1.25rem;
+  --text-meta: 0.75rem;         /* 12 — metadata, overlines; smallest size used */
+  --text-meta--line-height: 1rem;
+  --text-hero: 2rem;            /* 32 — hero numeric */
+  --text-hero--line-height: 2.25rem;
+  --text-stat: 1.5rem;          /* 24 — stat-cell numeric */
+  --text-stat--line-height: 2rem;
+
   /* Radii */
   --radius-control: 6px;
   --radius-panel: 8px;
@@ -63,8 +88,8 @@
     background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-size: 14px;
-    line-height: 1.45;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }

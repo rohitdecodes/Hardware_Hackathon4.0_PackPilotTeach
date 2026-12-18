@@ -13,7 +13,7 @@ import { RecentBatches } from '../features/batches/RecentBatches'
 import { StatusBadge } from '../components/StatusBadge'
 import { Button } from '../components/ui/Button'
 import { Callout } from '../components/ui/Callout'
-import { SourceTag } from '../components/ui/SourceTag'
+import { TONE_STRIP } from '../components/ui/tones'
 
 type Page = 'overview' | 'run' | 'live' | 'batches'
 
@@ -118,7 +118,8 @@ export function App() {
   const connected = Boolean(snapshot?.connected)
 
   const goTo = (id: Page) => { setPage(id); setNavOpen(false) }
-  const fieldCls = 'h-9 rounded-control border border-line-strong bg-surface px-2.5 text-sm text-ink'
+  const fieldCls = 'h-9 rounded-control border border-line-input bg-surface px-2.5 text-body text-ink'
+  const stripCls = 'flex items-start gap-2 border-t px-4 py-2 text-helper font-semibold sm:px-6'
 
   return (
     <div className="min-h-screen lg:flex">
@@ -128,8 +129,8 @@ export function App() {
         <div className="flex items-center gap-2.5 border-b border-shell-line px-4 py-4">
           <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-control bg-accent text-white"><Disc3 size={18} /></span>
           <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-semibold tracking-wide text-white">PackPilot-Teach</p>
-            <p className="text-xs text-shell-ink-2">M3 hex nut · 8-pocket wheel</p>
+            <p className="text-section tracking-wide text-white">PackPilot-Teach</p>
+            <p className="text-meta text-shell-ink-2">M3 hex nut · 8-pocket wheel</p>
           </div>
           <button ref={navCloseRef} type="button" aria-label="Close navigation" onClick={() => setNavOpen(false)}
             className="grid size-8 place-items-center rounded-control text-shell-ink-2 hover:bg-shell-2 hover:text-white lg:hidden">
@@ -137,12 +138,12 @@ export function App() {
           </button>
         </div>
         <nav className="flex flex-col gap-0.5 px-3 pt-4">
-          <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-shell-ink-2">Operations</p>
+          <p className="px-3 pb-2 text-meta font-semibold uppercase tracking-wider text-shell-ink-2">Operations</p>
           {NAV.map((item) => {
             const active = page === item.id
             return (
               <button key={item.id} type="button" onClick={() => goTo(item.id)} aria-current={active ? 'page' : undefined}
-                className={`relative flex h-9 items-center gap-2.5 rounded-control px-3 text-left text-sm font-medium transition-colors ${active
+                className={`relative flex h-9 items-center gap-2.5 rounded-control px-3 text-left text-body font-medium transition-colors ${active
                   ? 'bg-shell-2 text-white before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-accent'
                   : 'text-shell-ink-2 hover:bg-shell-2 hover:text-white'}`}>
                 <item.icon size={16} aria-hidden className={active ? 'text-[#5fd3c4]' : ''} /> {item.label}
@@ -153,57 +154,61 @@ export function App() {
         {sourceMode === 'simulator' && (
           <div className="mx-3 mt-5 border-t border-shell-line pt-4">
             <button type="button" onClick={() => setToolsOpen((v) => !v)} aria-expanded={toolsOpen}
-              className="flex h-9 w-full items-center gap-2.5 rounded-control px-3 text-left text-sm font-medium text-shell-ink-2 hover:bg-shell-2 hover:text-white">
+              className="flex h-9 w-full items-center gap-2.5 rounded-control px-3 text-left text-body font-medium text-shell-ink-2 hover:bg-shell-2 hover:text-white">
               <Wrench size={16} aria-hidden /> Simulator tools
               <ChevronDown size={14} aria-hidden className={`ml-auto transition-transform ${toolsOpen ? 'rotate-180' : ''}`} />
             </button>
             {toolsOpen && (
-              <div className="mt-2 rounded-panel border border-shell-line bg-shell-2 p-3 text-sm" aria-label="Simulator tools">
-                <label className="block text-xs font-medium text-shell-ink">Fault scenario
+              <div className="mt-2 rounded-panel border border-shell-line bg-shell-2 p-3 text-body" aria-label="Simulator tools">
+                <label className="block text-meta font-medium text-shell-ink">Fault scenario
                   <select aria-label="Fault scenario" value={scenario} onChange={(e) => setScenario(e.target.value)}
-                    className="mt-1.5 h-9 w-full rounded-control border border-shell-line bg-shell px-2 font-mono font-normal text-[13px] text-white">
+                    className="mt-1.5 h-9 w-full rounded-control border border-shell-input bg-shell px-2 font-mono font-normal text-helper text-white">
                     {SCENARIOS.map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </label>
-                <p className="mt-1.5 text-xs text-shell-ink-2">Applies on next simulator connect.</p>
+                <p className="mt-1.5 text-meta text-shell-ink-2">Applies on next simulator connect.</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Button variant="warning" size="sm" disabled={pending !== null} onClick={() => void runAction('reset', api.reset)}>Reset fault</Button>
                   <button type="button" disabled={pending !== null} onClick={() => void runAction('purge', api.purge)}
-                    className="inline-flex h-8 items-center rounded-control border border-shell-line bg-shell px-3 text-[13px] font-semibold text-shell-ink hover:bg-shell-line disabled:cursor-not-allowed disabled:opacity-50">Purge</button>
+                    className="inline-flex h-8 items-center rounded-control border border-shell-input bg-shell px-3 text-helper font-semibold text-shell-ink hover:bg-shell-line disabled:cursor-not-allowed disabled:opacity-50">Purge</button>
                 </div>
                 {(snapshot?.protocol_warnings?.length ?? 0) > 0 && (
-                  <p className="mt-2 text-xs text-[#fdb022]">Protocol: {snapshot!.protocol_warnings.join('; ')}</p>
+                  <p className="mt-2 text-meta text-[#fdb022]">Protocol: {snapshot!.protocol_warnings.join('; ')}</p>
                 )}
               </div>
             )}
           </div>
         )}
-        <p className="mt-auto px-6 py-4 text-xs leading-snug text-shell-ink-2">Phase 2: simulator or USB hardware (explicit selection, never auto-switches)</p>
+        <p className="mt-auto px-6 py-4 text-meta text-shell-ink-2">Phase 2: simulator or USB hardware (explicit selection, never auto-switches)</p>
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 border-b border-line bg-surface">
+        <header className="z-20 border-b border-line bg-surface lg:sticky lg:top-0">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 sm:px-6">
             <button type="button" aria-label="Open navigation" aria-expanded={navOpen} aria-controls="primary-nav" onClick={() => setNavOpen(true)}
               className="-ml-1 grid size-9 place-items-center rounded-control text-ink-2 hover:bg-neutral-soft lg:hidden">
               <Menu size={20} aria-hidden />
             </button>
-            <span aria-hidden className="text-[15px] font-semibold text-ink lg:hidden">PackPilot-Teach</span>
+            <span aria-hidden className="text-section text-ink lg:hidden">PackPilot-Teach</span>
             <span aria-hidden className="basis-full lg:hidden" />
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <StatusBadge value={snapshot?.state ?? 'DISCONNECTED'} />
-              <SourceTag source={sourceMode} />
-              <span className="text-sm font-medium text-ink">{connected ? `${sourceMode === 'hardware' ? 'Hardware' : 'Simulator'} connected` : 'Not connected'}</span>
-              {snapshot?.device_id && <span className="min-w-0 font-mono text-xs text-ink-2">Device: {snapshot.device_id} · FW {snapshot.fw ?? '—'} · Port {snapshot.port || selectedPort || '—'}{snapshot.heartbeat_healthy != null ? ` · Heartbeat ${snapshot.heartbeat_healthy ? 'OK' : 'STALE'}` : ''}</span>}
+              <span className="text-body font-medium text-ink">{connected ? `${sourceMode === 'hardware' ? 'Hardware' : 'Simulator'} connected` : 'Not connected'}</span>
+              {snapshot?.device_id && (
+                <span className="min-w-0 text-meta text-ink-2">
+                  Device: <span className="font-mono text-ink">{snapshot.device_id}</span> · FW <span className="font-mono text-ink">{snapshot.fw ?? '—'}</span> · Port <span className="font-mono text-ink">{snapshot.port || selectedPort || '—'}</span>
+                  {snapshot.heartbeat_healthy != null && <> · Heartbeat <span className={`font-semibold ${snapshot.heartbeat_healthy ? 'text-ok' : 'text-warn'}`}>{snapshot.heartbeat_healthy ? 'OK' : 'STALE'}</span></>}
+                </span>
+              )}
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <span role="group" aria-label="Device source"
-                className={`inline-flex h-9 rounded-control border border-line-strong bg-sunken p-0.5 ${connected || pending !== null ? 'opacity-70' : ''}`}>
+                className={`inline-flex h-9 rounded-control border border-line-input bg-sunken p-0.5 ${connected || pending !== null ? 'opacity-70' : ''}`}>
                 {(['simulator', 'hardware'] as const).map((mode) => (
                   <button key={mode} type="button" disabled={connected || pending !== null} aria-pressed={sourceMode === mode}
                     onClick={mode === 'simulator' ? () => setSourceMode('simulator') : () => { setSourceMode('hardware'); void loadPorts() }}
-                    className={`inline-flex items-center gap-1.5 rounded-[4px] px-3 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed ${sourceMode === mode
-                      ? 'bg-surface text-ink shadow-[0_0_0_1px_var(--color-line-strong)]'
+                    className={`inline-flex items-center gap-1.5 rounded-[4px] px-3 text-helper font-semibold transition-colors disabled:cursor-not-allowed ${sourceMode === mode
+                      ? 'bg-surface text-ink shadow-[0_0_0_1px_var(--color-line-input)]'
                       : 'text-ink-2 enabled:hover:text-ink'}`}>
                     {mode === 'simulator' ? <FlaskConical size={14} aria-hidden /> : <Cpu size={14} aria-hidden />}
                     {mode === 'simulator' ? 'Simulator' : 'Hardware'}
@@ -242,24 +247,27 @@ export function App() {
               )}
             </div>
           </div>
-        </header>
-        <div className="mx-auto max-w-[1440px] space-y-2 px-4 pt-4 sm:px-6">
+          {/* Single global source disclosure (wording unchanged). */}
           {sourceMode === 'simulator' ? (
-            <Callout role="status" tone="sim" icon={FlaskConical} className="font-semibold">
-              SIMULATOR MODE — NOT CONNECTED TO PHYSICAL HARDWARE
-            </Callout>
+            <div role="status" className={`${stripCls} ${TONE_STRIP.sim}`}>
+              <FlaskConical size={15} aria-hidden className="mt-0.5 shrink-0" /> SIMULATOR MODE — NOT CONNECTED TO PHYSICAL HARDWARE
+            </div>
           ) : connected ? (
-            <Callout role="status" tone="hw" icon={Cpu} className="font-semibold">
-              HARDWARE MODE — CONNECTED TO PHYSICAL DEVICE VIA {snapshot?.port ?? selectedPort}
-            </Callout>
+            <div role="status" className={`${stripCls} ${TONE_STRIP.hw}`}>
+              <Cpu size={15} aria-hidden className="mt-0.5 shrink-0" /> HARDWARE MODE — CONNECTED TO PHYSICAL DEVICE VIA {snapshot?.port ?? selectedPort}
+            </div>
           ) : (
-            <Callout role="status" tone="neutral" icon={Unplug} className="font-semibold">
-              HARDWARE MODE — NOT CONNECTED (select a serial port and connect; controls stay disabled until DEVICE_READY)
-            </Callout>
+            <div role="status" className={`${stripCls} ${TONE_STRIP.neutral}`}>
+              <Unplug size={15} aria-hidden className="mt-0.5 shrink-0" /> HARDWARE MODE — NOT CONNECTED (select a serial port and connect; controls stay disabled until DEVICE_READY)
+            </div>
           )}
-          {error && <Callout role="alert" tone="bad" icon={AlertTriangle}>{error}</Callout>}
-          {!backendOk && <Callout role="alert" tone="bad" icon={ServerOff}>Backend unavailable — start the FastAPI backend, then this page will reconnect.</Callout>}
-        </div>
+        </header>
+        {(error || !backendOk) && (
+          <div className="mx-auto max-w-[1440px] space-y-2 px-4 pt-4 sm:px-6">
+            {error && <Callout role="alert" tone="bad" icon={AlertTriangle}>{error}</Callout>}
+            {!backendOk && <Callout role="alert" tone="bad" icon={ServerOff}>Backend unavailable — start the FastAPI backend, then this page will reconnect.</Callout>}
+          </div>
+        )}
         <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
           {page === 'overview' && <Overview snapshot={snapshot} backendOk={backendOk} products={products} summary={summary} onGoRun={() => setPage('run')} />}
           {page === 'run' && (
