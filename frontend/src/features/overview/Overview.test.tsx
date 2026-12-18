@@ -57,3 +57,50 @@ test('persisted totals and last batch keep legacy fallbacks; Open Run Batch call
   fireEvent.click(screen.getByRole('button', { name: /Open Run Batch/ }))
   expect(onGoRun).toHaveBeenCalledOnce()
 })
+
+describe('U2-R3 layout', () => {
+  test('machine state leads the system strip, with reported pocket and homing', () => {
+    render(<Overview snapshot={snap({ pocket: 4, homed: true })} backendOk products={[]} summary={null} onGoRun={() => {}} />)
+    const strip = screen.getByRole('region', { name: 'Summary' }).firstElementChild!
+    expect(strip.children[0]).toHaveTextContent(/^Machine state/)
+    expect(strip.children[0]).toHaveTextContent('RUNNING')
+    expect(strip.children[0]).toHaveTextContent('Current pocket P5 · Homed')
+    expect(strip.children[1]).toHaveTextContent('Connected · Simulator')
+  })
+
+  test('no pocket or homing claim while disconnected', () => {
+    render(<Overview snapshot={snap({ connected: false, state: 'DISCONNECTED', pocket: 3 })} backendOk products={[]} summary={null} onGoRun={() => {}} />)
+    expect(screen.queryByText(/Current pocket/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Homed/)).not.toBeInTheDocument()
+  })
+
+  test('required operator action is shown before the status strip', () => {
+    render(<Overview snapshot={snap({ state: 'GATE_CLOSE_REQUIRED', batch: { ...baseBatch, result: 'GATE_CLOSE_REQUIRED' } })}
+      backendOk products={[]} summary={null} onGoRun={() => {}} />)
+    const alert = screen.getByRole('alert')
+    const summary = screen.getByRole('region', { name: 'Summary' })
+    expect(alert.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(alert).toHaveTextContent('physically close the hopper slide gate')
+  })
+
+  test('progress bars carry the received counts, exited includes in-flight', () => {
+    render(<Overview snapshot={snap({ batch: baseBatch })} backendOk products={[]} summary={null} onGoRun={() => {}} />)
+    expect(screen.getByRole('progressbar', { name: 'Inspected' })).toHaveAttribute('aria-valuetext', '6 of 10')
+    expect(screen.getByRole('progressbar', { name: 'Exited' })).toHaveAttribute('aria-valuetext', '5 of 10, 1 in flight')
+  })
+
+  test('active batch does not repeat the source; the last batch record keeps its own', () => {
+    render(<Overview snapshot={snap({ batch: baseBatch })} backendOk products={[]} summary={null} onGoRun={() => {}} />)
+    expect(screen.queryByText('SIMULATOR')).not.toBeInTheDocument()
+  })
+
+  test('F6 aggregate label stays verbatim and last batch uses sentence case', () => {
+    render(<Overview snapshot={null} backendOk products={[]} onGoRun={() => {}}
+      summary={{ total: 3, pass: 1, reject: 1, last_batch: { ...baseBatch, result: 'PASS', execution_status: 'COMPLETED', quality_status: 'REJECTS_PRESENT' } }} />)
+    expect(screen.getByText('Completed / Pass / Reject')).toBeInTheDocument()
+    expect(screen.getByText('3 / 1 / 1')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Last batch' })).toBeInTheDocument()
+    expect(screen.getByText('COMPLETED')).toBeInTheDocument()
+    expect(screen.getByText('REJECTS PRESENT')).toBeInTheDocument()
+  })
+})

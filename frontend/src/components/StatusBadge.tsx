@@ -27,12 +27,12 @@ export function statusTone(value: string): Tone {
  * `outlined` (default) is the primary weight, for machine state and batch result.
  * `soft` is a lighter pill for secondary statuses (execution, quality, classification).
  */
-export function StatusBadge({ value, variant = 'outlined' }: { value: string; variant?: 'outlined' | 'soft' }) {
+export function StatusBadge({ value, variant = 'outlined', size = 'sm' }: { value: string; variant?: 'outlined' | 'soft'; size?: 'sm' | 'md' }) {
   const tone = statusTone(value)
   const look = variant === 'soft' ? `border-transparent ${TONE_PILL[tone]}` : TONE_SOFT[tone]
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-control border px-2 py-0.5 text-meta font-semibold tracking-wide ${look}`}>
-      <span aria-hidden className={`size-1.5 rounded-full ${TONE_DOT[tone]}`} /> {value.replaceAll('_', ' ')}
+    <span className={`inline-flex items-center whitespace-nowrap rounded-control border font-semibold tracking-wide ${size === 'md' ? 'gap-2 px-2.5 py-1 text-helper' : 'gap-1.5 px-2 py-0.5 text-meta'} ${look}`}>
+      <span aria-hidden className={`${size === 'md' ? 'size-2' : 'size-1.5'} rounded-full ${TONE_DOT[tone]}`} /> {value.replaceAll('_', ' ')}
     </span>
   )
 }

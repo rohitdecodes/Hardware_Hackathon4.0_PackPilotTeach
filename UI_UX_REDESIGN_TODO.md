@@ -38,7 +38,7 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] `lib/labels.ts`: readable labels for classification reasons, servo states, fault codes, event types; original code always returned; unknown codes shown verbatim; machine states / PASS / REJECT / UNKNOWN / execution / quality not translated
   - [x] Tests: 26 pass (12 new: labels, Disclosure mount/aria, Stepper, KeyValueGrid, ProgressBar, PageHeader context, sidebar footer has no phase text, source toggle names + pressed state); lint, typecheck, build pass; App.tsx logic section byte-identical
   - [x] Before/after screenshots: all pages 1366×768 + 390×844, hardware-not-connected, full sort_mixed 10-item run (running / gate-close / terminal), Overview 1024 / 1440, mobile drawer open, simulator tools open
-- [x] F4 — no hardcoded simulator / development-phase wording; source labels from reported data — **awaiting review**
+- [x] F4 — no hardcoded simulator / development-phase wording; source labels from reported data (`2fa3233`) — approved, complete
   - [x] Overview: "Simulator" tile → "Device" (`Connected · Simulator|Hardware` from `snapshot.source`, icon follows source); profile tile no longer appends a hardcoded "— SIMULATION ONLY" (real `calibration_status` stays in the hint); active-batch source tag removed (mode strip covers it); last batch "(SIMULATOR)" → `SourceTag` from `batch.source`; fault callout drops "(simulated instruction in Phase 1)", safety instruction and "do not auto-resume" kept
   - [x] Live State: one source-neutral description; "Source:" row and "(SIMULATOR)" headings removed; "simulated … see event feed" sensor tiles replaced by values from the latest received `SENSOR_RAW` event only (raw `true` / `false`, marked stale after disconnect), otherwise "Not reported"; servo / destination caveat kept
   - [x] Run Batch: "Source:" line and active-batch source label removed; fault advice follows `batch.source` — simulator: "Use Reset fault in Simulator tools if eligible, then re-home."; hardware: "Resolve the cause at the machine, then re-home before a new batch." ("no automatic restart" kept in both)
@@ -47,11 +47,15 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] `lib/source.ts` `sourceName()` — names only known sources, never defaults to simulator
   - [x] Tests: `features/sourceWording.test.tsx` (11) — hardware Overview / Live State / Run Batch contain no simulator or phase wording; simulator batch keeps its own label; fault guidance keeps safety text; sensors only from SENSOR_RAW + stale marking; hardware vs simulator fault advice; App with hardware already connected shows the hardware strip, header and pressed toggle. 10/11 fail against the previous code (the 11th tests the new helper); 42/42 pass, lint / typecheck / build pass
   - [x] Before / after screenshots: disconnected pages, hardware-not-connected (Overview / Run / Live), sort_mixed 10-item run, sort_hard_fault run, all pages after fault at 1366 + 390
-- [ ] U2-R3 — Overview to the new direction
-  - [ ] Page-level type/mono cleanup carried over from U2-R1; sentence-case "Last batch"
-  - [ ] Machine state + required operator action first; backend / device / profile as one compact system row
-  - [ ] Activity panel: `ProgressBar` with in-flight segment, stat-cell row, Execution / Quality separate
-  - [ ] Remove clutter: duplicate SIMULATOR badge in activity, explanatory paragraphs without safety meaning
+- [x] U2-R3 — Overview to the new direction — **awaiting review**
+  - [x] Required operator actions (fault, gate close) stay first, wording and conditions unchanged
+  - [x] One framed system strip (hairline-divided cells, no separate cards): Machine state first (larger badge + "Current pocket P# · Homed / Not homed" from the snapshot, only while connected), then Device, Backend, Active profile (name; `v# · calibration_status` hint in sans)
+  - [x] Current activity: lot ID + result badge, target in the panel header; `ProgressBar` for Inspected and Exited (Exited shows the in-flight segment and "· N in flight"); stat cells with PASS / REJECT values in their tone colour (labels unchanged); Execution / Quality kept as two separate badges
+  - [x] Batch records: "Completed / Pass / Reject" label and counts verbatim (F6 pending); sentence-case "Last batch" heading; last-batch source tag from `batch.source`; Execution / Quality soft badges; items and raw timestamp in sans tabular figures (timestamp still raw, F7)
+  - [x] Clutter: "Active batch as reported in the latest device snapshot." removed; description shortened to "Stored in the local database."; mono only for lot IDs
+  - [x] Shared, backward-compatible additions: `StatusBadge size="md"`, `StatusTile variant="cell"`, `Metric` tone-coloured values (ok / bad / warn) and `flush`; other pages render unchanged
+  - [x] Tests: 6 new Overview tests (strip order + pocket / homed, no claims while disconnected, operator action before strip, progress counts incl. in-flight, no duplicate source on active batch, F6 label verbatim + sentence-case heading); 48/48 pass; lint / typecheck / build pass
+  - [x] Before / after screenshots: disconnected (1366, 390), hardware-not-connected, sort_mixed running / gate-close / terminal, sort_hard_fault fault (1366, 390), after-run at 390 / 768 / 1024 / 1440
 - [ ] F6 — separate backend + frontend correctness commit with tests (approved)
 - [ ] U3b — Live State (wheel built here first; reused compact on Run Batch)
   - [ ] `PocketWheel` SVG: 8 nodes, P1 at 12 o'clock, clockwise, captioned "Schematic — updates only on reported pocket changes"; no angles, no sensor callouts placed around the wheel, no rotation arrow / next-pocket marker
@@ -65,7 +69,10 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [ ] Remove "Simulated telemetry…" paragraph, "Source:" line, "see event feed" tiles; keep "route commanded, destination not confirmed" as a short legend note
   - [ ] `compact` variant of `PocketWheel` (no node interaction) for Run Batch
 - [ ] F1 — Run Batch stuck on DRAINING after completion; separate functional commit + regression test (approved; must land before U3a is accepted)
-- [ ] F2 — FAULT/PAUSED batch stays active after reconnect / Reset `invalid_state:READY`; separate functional commit + regression tests; no auto-resume, all safety rules preserved (approved; before U3a is accepted)
+- [ ] F2 — FAULT/PAUSED batch stays active after reconnect / Reset `invalid_state:READY`; separate functional commit + regression tests; no auto-resume, all safety rules preserved (approved; before U3a is accepted) — **not started**
+  - [ ] Investigate first (no code until findings are reviewed): how the backend resolves a FAULT/PAUSED batch on disconnect / reconnect, why Reset returns `invalid_state:READY`, and why "New batch setup" is undone by the next snapshot
+  - [ ] Hardware-mode Reset fault availability: Reset fault is only offered under Simulator tools (hidden in hardware mode) although `/api/device/reset` targets the active transport. Investigate safe reset behaviour for hardware — which states may be reset, what the firmware does on `RESET_FAULT`, required operator preconditions (e.g. stop / power off for feeler/jam faults) — and confirm that reset never restarts or resumes a batch automatically and always requires re-homing before a new batch
+  - [ ] Propose the fix (backend and/or frontend) with the reset-control placement for hardware mode; implement only after approval, with regression tests
 - [ ] U3a — Run Batch
   - [ ] Page header: profile select + target input moved to header context area (same controls, same validation / disabled rules)
   - [ ] Six-step stepper Select profile → Set target → Home wheel → Create batch → Confirm gate → Start batch; each step's done / current / blocked state + reason derived only from the existing booleans and machine state; the stepper is display-only, actions stay on the existing buttons
@@ -101,7 +108,7 @@ API endpoints and request / response shapes; WebSocket handling and reconnect; A
 4. F1 and F2 — separate functional commits with regression tests before U3a is accepted; safety and no-auto-resume rules preserved.
 5. Reference PNGs — committed separately under `design-references/`, excluded from the frontend build.
 
-Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 → F6 → U3b → F1 → F2 → U3a → U4 → U5 → U6 → U7 → U8 (stop for review after each).
+Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 → U3b → F1 → F2 → U3a → U4 → U5 → U6 → U7 → U8 (stop for review after each).
 
 ## Decisions (U2-R0, approved)
 1. Single global mode strip — yes (header tag removed in U2-R1; per-page "Source:" lines removed in U3a/U3b).
@@ -133,6 +140,7 @@ Each fix needs its own scoped commit with tests. F1, F2, F4, F5, F6 are approved
 
 ## Non-visual changes made (for diff review)
 - U1: header device line shows `Port —` instead of a blank when the simulator reports no port (`??` → `||` on display string only).
+- U2-R3: none. Overview reads only existing props; new read-only display of `snapshot.pocket` (via `pocketLabel`) and `snapshot.homed` in the Machine state cell.
 - U2-R2: none in app logic. Sidebar footer now reads `snapshot.device_id` / `fw` / `port` / `heartbeat_healthy` (already-received data) instead of static text. New components and `labels.ts` are not wired into pages yet.
 - U2-R1: test setup now stubs `fetch` / `WebSocket` (network disabled in tests) so `<App/>` tests never reach a locally running backend; without it, a running backend caused an unhandled "window is not defined" after teardown. Test-only; app code unaffected. Overview: metric grid wrapped in `StatGroup` (required by the borderless `Metric`), no content change.
 - U2: none. Overview uses only its existing props. Hardcoded strings ("Connected · SIMULATOR", "— SIMULATION ONLY", "(SIMULATOR)") kept verbatim per F4. New read-only displays of already-received data: active batch counts/execution/quality, last-batch execution/quality/exits/timestamp, profile version + calibration status. When the backend is unreachable, the new activity panel says "Activity unavailable" rather than claiming no batch is active.
