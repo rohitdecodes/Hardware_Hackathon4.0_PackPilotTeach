@@ -148,3 +148,13 @@ test('a batch the backend still reports as active is left to the snapshot (FAULT
   await waitFor(() => expect(screen.getByText(/FAULT: FEELER_UNSAFE — no automatic restart/)).toBeInTheDocument())
   expect(be.gets.get(1) ?? 0).toBe(0)
 })
+
+test('F2: after a simulator reset the FAULT batch is shown as its persisted ABORTED record', async () => {
+  const { be, snapshot, fetchImpl } = fakeBackend(mkBatch({ result: 'FAULT', reject_reason: 'FEELER_UNSAFE', execution_status: 'FAULTED' }))
+  await openRunBatch(fetchImpl as typeof fetch, be.active!)
+  expect(screen.queryByRole('button', { name: 'New batch setup' })).not.toBeInTheDocument()
+  be.stored.set(1, mkBatch({ result: 'ABORTED', reject_reason: 'FEELER_UNSAFE', execution_status: 'FAULTED', ended_at: 'x' })); be.active = null
+  await push(snapshot())
+  expect(await screen.findByText(/ABORTED: FEELER_UNSAFE — no automatic restart/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'New batch setup' })).toBeInTheDocument()
+})

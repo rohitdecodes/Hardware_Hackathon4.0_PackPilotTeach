@@ -179,6 +179,7 @@ class MachineMirror:
             v.state = MachineState.PAUSED if ev.code in _PAUSE_CODES else MachineState.FAULT  # type: ignore[attr-defined]
         elif t == "FAULT_RESET":
             v.unresolved_fault = False
+            v.homed = False  # F2: re-home is mandatory after any fault reset
             v.state = MachineState.READY
         elif t == "BATCH_PROGRESS":
             if (ev.inspected != v.inspected or ev.exits != v.exits  # type: ignore[attr-defined]

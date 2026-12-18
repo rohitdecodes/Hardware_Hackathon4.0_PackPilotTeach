@@ -79,6 +79,29 @@ rejects (e.g. 8 PASS / 2 REJECT) is `COMPLETED / REJECTS_PRESENT`, not a
 machine fault. Route commanded + exit detected do **not** confirm bin
 destination without a downstream sensor.
 
+## Fault recovery contract (F2)
+Status: implemented by the **simulator** and enforced by the **host**. The
+hardware firmware does **not** implement `RESET_FAULT` yet (safe-boot stub,
+no protocol loop), so this contract is unverified on hardware and the host
+refuses hardware fault reset (`hardware_fault_reset_unsupported`) until the
+firmware implements it and the behaviour is bench-verified.
+
+- `RESET_FAULT` is accepted only in `FAULT` or `PAUSED`; otherwise
+  `invalid_state:<STATE>`. On success the device emits `FAULT_RESET`, enters
+  `READY` and is **not homed**. It never restarts or resumes a batch.
+- `HOME` is rejected with `fault_reset_required` in `FAULT`, or in `PAUSED`
+  with an unresolved fault. `HOME` is accepted in `PAUSED` after an operator
+  stop (`BATCH_STOP`, no fault).
+- `BATCH_START` requires `homed`; after any fault reset this means a fresh `HOME`.
+- Host records: reset or disconnect ends a `FAULT` batch as `result=ABORTED`
+  with `execution_status=FAULTED` (fault reason kept); reset of a `PAUSED`
+  batch and an operator stop record `execution_status=ABORTED`; aborted
+  batches are `quality_status=NOT_EVALUATED`. A running batch that loses its
+  device is `CONNECTION_LOST`; a `CREATED` draft is kept.
+- Physical recovery (stopping the machine, power isolation, clearing a jam
+  or feeler fault) is an operator procedure that requires hardware-team
+  approval; a host confirmation is not proof of electrical isolation.
+
 ## PASS rule (summary)
 `BATCH_PASS` is valid only when: homed, profile valid, gate-open ack before
 start, `inspected == target`, `exits == target`, every exit matched to a

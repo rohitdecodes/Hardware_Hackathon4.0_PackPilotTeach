@@ -122,11 +122,13 @@ describe('Run Batch', () => {
     expect(alert.textContent).not.toMatch(/Simulator/)
   })
 
-  test('simulator fault advice names Reset fault in Simulator tools', () => {
+  test('simulator fault advice offers the Reset fault step, then re-home (F2)', () => {
     renderRun(batch({ source: 'simulator', result: 'PAUSED', reject_reason: 'NO_EXIT_TIMEOUT' }))
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('no automatic restart')
-    expect(alert).toHaveTextContent('Use Reset fault in Simulator tools if eligible, then re-home.')
+    expect(alert).toHaveTextContent('Reset the fault. This ends the batch; it is never resumed.')
+    expect(alert).toHaveTextContent('Re-home the wheel, then use New batch setup.')
+    expect(screen.getByRole('button', { name: 'Reset fault' })).toBeInTheDocument()
   })
 })
 

@@ -311,7 +311,7 @@ export function App() {
           {page === 'run' && (
             <RunBatch snapshot={snapshot} products={products} batch={batch} setBatch={holdBatch}
               actions={{ create: api.createBatch, gateOpen: api.gateOpen, begin: api.begin, gateClosed: api.gateClosed, stop: api.stop }}
-              onHome={async () => { await api.home() }} pending={pending} runAction={runAction}
+              onHome={async () => { await api.home() }} onReset={api.reset} pending={pending} runAction={runAction}
               onSaveProfile={api.updateProfile} onCommission={api.commission} />
           )}
           {page === 'live' && <LiveState snapshot={snapshot} events={events} />}

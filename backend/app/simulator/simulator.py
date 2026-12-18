@@ -197,6 +197,10 @@ class SimulatorDevice:
     def _cmd_home(self, cmd: Command):
         if self.state not in (MachineState.READY, MachineState.FAULT, MachineState.BATCH_COMPLETE, MachineState.PAUSED):
             return self._reject(cmd, f"invalid_state:{self.state.value}")
+        # F2 recovery contract: never home (move the wheel) out of an unresolved
+        # fault; RESET_FAULT (after the operator clears the cause) comes first.
+        if self.state == MachineState.FAULT or (self.state == MachineState.PAUSED and self.unresolved_fault):
+            return self._reject(cmd, "fault_reset_required")
         seq, t = self._next()
         started = HomeStartedEvent(seq=seq, t=t)
         self.state = MachineState.HOMING
@@ -284,8 +288,9 @@ class SimulatorDevice:
             return self._reject(cmd, f"invalid_state:{self.state.value}")
         self.unresolved_fault = False
         self.fault_code = None
-        if self.scenario in ("home_timeout", "home_drift"):
-            self.homed = False
+        # F2 recovery contract: a fault reset always requires re-homing before a
+        # new batch. Reset never restarts or resumes a batch.
+        self.homed = False
         self.state = MachineState.READY
         seq, t = self._next()
         return self._ok(cmd, [FaultResetEvent(seq=seq, t=t)])

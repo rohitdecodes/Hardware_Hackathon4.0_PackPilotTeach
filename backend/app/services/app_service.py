@@ -22,6 +22,32 @@ from app.services.ws_hub import WsHub
 from app.simulator.simulator import SCENARIOS, SimulatorTransport
 
 
+# F2: batches that still need operator resolution (never CREATED, which is a
+# harmless draft that survives disconnect and still requires gate-open + home + begin).
+UNRESOLVED_RESULTS = ("RUNNING", "GATE_CLOSE_REQUIRED", "DRAINING", "PAUSED", "FAULT")
+LIVE_RESULTS = ("RUNNING", "GATE_CLOSE_REQUIRED", "DRAINING", "PAUSED")
+
+
+def _abort_record(b: "Batch") -> None:
+    """End a batch as ABORTED (F2).
+
+    The legacy ``result`` becomes ABORTED for compatibility; ``execution_status``
+    stays FAULTED for a faulted batch and is ABORTED otherwise. An aborted batch
+    is never quality-evaluated (never ALL_PASS). The fault reason is kept.
+    """
+    b.result = "ABORTED"
+    if b.execution_status != "FAULTED":
+        b.execution_status = "ABORTED"
+    b.quality_status = "NOT_EVALUATED"
+    b.ended_at = b.ended_at or _now()
+
+
+def _connection_lost_record(b: "Batch") -> None:
+    b.result = "CONNECTION_LOST"
+    b.reject_reason = "UNRESOLVED_CONNECTION_LOST"
+    b.ended_at = _now()
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -289,6 +315,10 @@ class PackPilotService:
             if self.source == mode:
                 return self.snapshot()
             raise RuntimeError("disconnect_current_source_first")  # never switch silently
+        # F2: no device is connected, so any unresolved batch belongs to a previous
+        # session that ended without a clean disconnect (backend restart, link loss).
+        # Apply the disconnect rules now; CREATED drafts are preserved.
+        self._resolve_orphaned_batches()
         self.scenario = scenario if mode == "simulator" else "normal"
         self._last_source = mode
         self.session_id = uuid.uuid4().hex[:12]
@@ -324,18 +354,29 @@ class PackPilotService:
         await self._broadcast_state()
         return self.snapshot()
 
+    def _resolve_orphaned_batches(self) -> None:
+        with self.Session() as s:
+            for b in s.scalars(select(Batch).where(Batch.result.in_(UNRESOLVED_RESULTS))):
+                if b.result == "FAULT":
+                    _abort_record(b)
+                else:
+                    _connection_lost_record(b)
+            s.commit()
+
     async def disconnect(self) -> dict:
         await self._stop_driver()
         # A live batch losing its device is unresolved, never PASS/resumed
         with self.Session() as s:
             b = s.scalar(select(Batch).where(
-                Batch.result.in_(["RUNNING", "GATE_CLOSE_REQUIRED", "DRAINING", "PAUSED"])
+                Batch.result.in_(LIVE_RESULTS)
             ).order_by(Batch.id.desc()))
             if b is not None and self.connected:
-                b.result = "CONNECTION_LOST"
-                b.reject_reason = "UNRESOLVED_CONNECTION_LOST"
-                b.ended_at = _now()
-                s.commit()
+                _connection_lost_record(b)
+            # F2: a FAULT batch cannot be reset once its device is gone: end it as
+            # ABORTED (execution stays FAULTED, fault reason kept). CREATED is kept.
+            for fb in s.scalars(select(Batch).where(Batch.result == "FAULT")):
+                _abort_record(fb)
+            s.commit()
         if self.transport:
             await self.transport.disconnect()
         self.transport = None
@@ -359,19 +400,33 @@ class PackPilotService:
                                       "event_type": ev.type, "payload": json.loads(ev.model_dump_json())})
 
     async def home(self):
+        # F2: never home (move the wheel) out of an unresolved fault; the operator
+        # must clear the cause and reset first. Enforced here as well as on the
+        # device, because hardware firmware behaviour is not yet defined.
+        v = self._view()
+        if self.transport and (v.state == MachineState.FAULT
+                               or (v.state == MachineState.PAUSED and v.unresolved_fault)):
+            raise RuntimeError("fault_reset_required")
         ack, _ = await self._send(HomeCommand(seq=self._seq()))
         if not ack.ok:
             raise RuntimeError(ack.err or "home_rejected")
         return self.snapshot()
 
     async def reset(self):
+        if not self.transport:
+            raise RuntimeError("not_connected")
+        if self.source == "hardware":
+            # F2: firmware does not implement RESET_FAULT yet and the protocol has no
+            # verified reset contract; never send an unverified reset to hardware.
+            raise RuntimeError("hardware_fault_reset_unsupported")
         ack, _ = await self._send(ResetFaultCommand(seq=self._seq()))
         if not ack.ok:
             raise RuntimeError(ack.err or "reset_rejected")
+        # Reset ends the faulted / paused batch; it never restarts or resumes it.
         with self.Session() as s:
             b = s.scalar(select(Batch).where(Batch.result.in_(["FAULT", "PAUSED"])).order_by(Batch.id.desc()))
             if b:
-                b.result = "ABORTED"
+                _abort_record(b)
                 s.commit()
         await self._broadcast_state()
         return self.snapshot()
@@ -422,6 +477,10 @@ class PackPilotService:
                 raise LookupError("product_not_found")
             if not p.active:
                 raise ValueError("product_inactive")
+            open_batch = s.scalar(select(Batch).where(Batch.result.in_(UNRESOLVED_RESULTS)).order_by(Batch.id.desc()))
+            if open_batch is not None:
+                # F2: resolve the previous batch (finish, reset or disconnect) first.
+                raise RuntimeError(f"unresolved_batch:{open_batch.lot_number}:{open_batch.result}")
             src = self.source
             if src == "hardware" and p.calibration_status != "READY":
                 # SIMULATION_ONLY / NOT_CALIBRATED / INVALID / STALE never run hardware
@@ -466,6 +525,18 @@ class PackPilotService:
                 raise LookupError("batch_not_found")
             if b.gate_open_confirmed_at is None:
                 raise RuntimeError("gate_open_not_confirmed")
+            # F2: only a CREATED draft can begin; an ended, faulted or aborted batch is
+            # never restarted or resumed through begin.
+            if b.result != "CREATED":
+                raise RuntimeError(f"batch_not_startable:{b.result}")
+            other = s.scalar(select(Batch).where(Batch.result.in_(UNRESOLVED_RESULTS), Batch.id != batch_id))
+            if other is not None:
+                raise RuntimeError(f"unresolved_batch:{other.lot_number}:{other.result}")
+            if not self.connected:
+                raise RuntimeError("not_connected")
+            # Host-side homing requirement (re-home is mandatory after any fault reset).
+            if not self._view().homed:
+                raise RuntimeError("not_homed")
             lot, target, pid = b.lot_number, b.target, b.product_id
             snap = json.loads(b.profile_snapshot or "{}")
             b.result = "RUNNING"
@@ -530,8 +601,12 @@ class PackPilotService:
         return self.get_batch(batch_id)
 
     async def stop_batch(self, batch_id: int) -> dict:
+        current = self.get_batch(batch_id)
+        if current["result"] not in ("CREATED", *UNRESOLVED_RESULTS):
+            # F2: an ended batch keeps its final record (a PASS is never rewritten as ABORTED).
+            raise RuntimeError(f"batch_not_active:{current['result']}")
         await self._stop_driver()
-        lot = self.get_batch(batch_id)["lot_number"]
+        lot = current["lot_number"]
         if self.transport and self.connected:
             # Ask the device to stop at a safe boundary; local record is
             # still marked ABORTED even if the device already stopped.
@@ -545,8 +620,7 @@ class PackPilotService:
             b = s.get(Batch, batch_id)
             if b is None:
                 raise LookupError("batch_not_found")
-            b.result = "ABORTED"
-            b.ended_at = _now()
+            _abort_record(b)
             s.commit()
         await self._broadcast_state()
         return self.get_batch(batch_id)
