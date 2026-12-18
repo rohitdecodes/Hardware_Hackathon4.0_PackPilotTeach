@@ -6,6 +6,7 @@ import {
 import { api, WS_URL } from '../services/api'
 import type { Batch, BatchSummary, Product, Snapshot } from '../types/api'
 import { SCENARIOS } from '../types/api'
+import { needsFinalRecord } from '../lib/batchReconcile'
 import { Overview } from '../features/overview/Overview'
 import { RunBatch } from '../features/batches/RunBatch'
 import { LiveState } from '../features/machine/LiveState'
@@ -61,6 +62,25 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // F1: reconcile the held batch with the snapshot's active batch. `batchRef` is
+  // kept in step synchronously so refresh() / WebSocket handlers see the batch
+  // set by the last operator action.
+  const batchRef = useRef<Batch | null>(null)
+  const finalFetch = useRef<number | null>(null)
+  const holdBatch = useCallback((b: Batch | null) => { batchRef.current = b; setBatch(b) }, [])
+  const reconcileBatch = useCallback((active: Batch | null) => {
+    if (active) { holdBatch(active); return }
+    const held = batchRef.current
+    // The held batch left the active set: show its persisted final record.
+    if (!needsFinalRecord(held, active) || finalFetch.current === held.id) return
+    const id = held.id
+    finalFetch.current = id
+    api.batch(id)
+      .then((b) => { if (batchRef.current?.id === id) holdBatch(b) })
+      .catch(() => { /* backend unavailable: keep the held batch; the next snapshot retries */ })
+      .finally(() => { finalFetch.current = null })
+  }, [holdBatch])
+
   const refresh = useCallback(async () => {
     try {
       const [dev, prods, list, sum] = await Promise.all([api.device(), api.products(), api.batches(), api.summary()])
@@ -69,7 +89,7 @@ export function App() {
       setBatches(list.items)
       setSummary(sum)
       setBackendOk(true)
-      if (dev.batch && (!batch || batch.id === dev.batch.id)) setBatch(dev.batch)
+      reconcileBatch(dev.batch)
     } catch {
       setBackendOk(false)
     }
@@ -88,7 +108,7 @@ export function App() {
           const data = JSON.parse(String(msg.data)) as Snapshot & { event_type?: string; payload?: Record<string, unknown> }
           if (data.type === 'snapshot') {
             setSnapshot(data)
-            if (data.batch) setBatch(data.batch)
+            reconcileBatch(data.batch)
             void refresh()
           } else if (data.type === 'event' && data.event_type) {
             setEvents((prev) => [...prev.slice(-49), { event_type: data.event_type!, payload: data.payload ?? {} }])
@@ -99,7 +119,7 @@ export function App() {
     }
     connect()
     return () => { closed = true; wsRef.current?.close() }
-  }, [refresh])
+  }, [refresh, reconcileBatch])
 
   const runAction = useCallback(async (name: string, fn: () => Promise<unknown>) => {
     if (pending) return
@@ -289,7 +309,7 @@ export function App() {
         <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
           {page === 'overview' && <Overview snapshot={snapshot} backendOk={backendOk} products={products} summary={summary} onGoRun={() => setPage('run')} />}
           {page === 'run' && (
-            <RunBatch snapshot={snapshot} products={products} batch={batch} setBatch={setBatch}
+            <RunBatch snapshot={snapshot} products={products} batch={batch} setBatch={holdBatch}
               actions={{ create: api.createBatch, gateOpen: api.gateOpen, begin: api.begin, gateClosed: api.gateClosed, stop: api.stop }}
               onHome={async () => { await api.home() }} pending={pending} runAction={runAction}
               onSaveProfile={api.updateProfile} onCommission={api.commission} />

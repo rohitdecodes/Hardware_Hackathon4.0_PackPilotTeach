@@ -64,7 +64,7 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] Shared `BatchSummary` / `BatchOutcomes` types (`types/api.ts`) used by `api.summary`, App state (type annotation only) and Overview
   - [x] Tests: backend `tests/test_batch_summary.py` (8: all buckets + precedence + sum invariant, legacy PASS never completed, empty, API keeps legacy fields, ALL_PASS vs REJECTS_PRESENT with a created batch excluded, running batch in progress, faulted batch, legacy row preserved). 5/5 API tests fail on the old endpoint. Frontend: 3 new F6 tests + 1 updated; 4 fail on the old Overview. Backend 103 passed (95 + 8), compileall OK; frontend 51/51, lint / typecheck / build pass
   - [x] Screenshots: same runs (sort_mixed 10 completed with rejects + sort_hard_fault faulted): before "2 / 1 / 1", after "1 completed (REJECTS PRESENT 1) of 2 · FAULTED 1"; 1366 + 390 and tablet / desktop widths
-- [x] U3b — Live State (Block 1) — **awaiting review**
+- [x] U3b — Live State (Block 1) (`2689bdf`) — approved
   - [x] `PocketWheel` (SVG, P1 at 12 o'clock, P1–P8 clockwise): per-pocket state from reported item cycles only (`lib/pocketCycles.ts`): PASS / REJECT / UNKNOWN / Awaiting classification / No item; solid ring = exit detected, dashed = no exit yet; latest item_seq wins on pocket reuse, with cycle count
   - [x] Reported position: halo + hub pointer on the device-reported pocket only; none while disconnected; amber + STALE callout when heartbeat is stale; 200 ms fade only while RUNNING (disabled by reduced motion). No angles, rotation arrows, speed or next-pocket prediction
   - [x] Centre: machine state verbatim (+ inspected / target with an active batch); legend names every state in text; exit-detected ≠ destination-confirmed note kept
@@ -85,7 +85,13 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [ ] Diagnostics & recent events: `Disclosure`, collapsed by default; readable timeline rows (seq, device uptime, P-label, summary via `labels.ts`, status); raw JSON per row collapsed + copy; event order / content unchanged; no client-received timestamps
   - [ ] Remove "Simulated telemetry…" paragraph, "Source:" line, "see event feed" tiles; keep "route commanded, destination not confirmed" as a short legend note
   - [ ] `compact` variant of `PocketWheel` (no node interaction) for Run Batch
-- [ ] F1 — Run Batch stuck on DRAINING after completion; separate functional commit + regression test (approved; must land before U3a is accepted)
+- [x] F1 — Run Batch stuck on DRAINING after completion (Block 2) — **awaiting review**
+  - [x] Cause: the snapshot reports `batch: null` once a batch leaves the active set (CREATED / RUNNING / GATE_CLOSE_REQUIRED / DRAINING / PAUSED / FAULT); App only ever copied a non-null snapshot batch, and `refresh()` compared against a stale closure, so the last active copy (DRAINING) was held forever
+  - [x] Fix (frontend only, App reconciliation): when the held batch was active and the snapshot no longer reports an active batch, fetch its persisted record (`GET /api/batches/{id}`, existing route) and show it; one fetch at a time, ignored if the operator has moved on; a still-active snapshot batch is applied as before. `batchRef` is updated synchronously via `holdBatch` (also passed to Run Batch as `setBatch`)
+  - [x] Unchanged: no auto-start / resume, Create stays disabled until "New batch setup", FAULT / PAUSED handling (F2), all callbacks and enable rules
+  - [x] Tests: `app/batchReconcile.test.tsx` (App + fake backend + controllable WebSocket): completion via WebSocket, completion via post-action refresh, next batch set up + created and not overwritten, CONNECTION_LOST shown, FAULT left to the snapshot; 4 of 5 fail before the fix (the FAULT guard passes either way). `lib/batchReconcile.test.ts` (2). Frontend 75/75, lint / typecheck / build pass
+  - [x] Live check (simulator, sort_mixed target 10, fresh DB): before = DRAINING, 9 exited, 1 in flight, Create disabled; after = PASS, COMPLETED · REJECTS_PRESENT, 10/10, "New batch setup" → next batch CREATED; DB matches
+  - Note for U3a (not changed): the Run Batch item table shows `snapshot.items`, so a newly created batch still lists the previous batch's items until the next BATCH_START
 - [ ] F2 — FAULT/PAUSED batch stays active after reconnect / Reset `invalid_state:READY`; separate functional commit + regression tests; no auto-resume, all safety rules preserved (approved; before U3a is accepted) — **not started**
   - [ ] Investigate first (no code until findings are reviewed): how the backend resolves a FAULT/PAUSED batch on disconnect / reconnect, why Reset returns `invalid_state:READY`, and why "New batch setup" is undone by the next snapshot
   - [ ] Hardware-mode Reset fault availability: Reset fault is only offered under Simulator tools (hidden in hardware mode) although `/api/device/reset` targets the active transport. Investigate safe reset behaviour for hardware — which states may be reset, what the firmware does on `RESET_FAULT`, required operator preconditions (e.g. stop / power off for feeler/jam faults) — and confirm that reset never restarts or resumes a batch automatically and always requires re-homing before a new batch
@@ -125,7 +131,7 @@ API endpoints and request / response shapes; WebSocket handling and reconnect; A
 4. F1 and F2 — separate functional commits with regression tests before U3a is accepted; safety and no-auto-resume rules preserved.
 5. Reference PNGs — committed separately under `design-references/`, excluded from the frontend build.
 
-Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b ✓ → F1 → F2 → U3a → U4 → U5 → U6 → U7 → U8 (stop for review after each).
+Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b ✓ → F1 ✓ → F2 → U3a → U4 → U5 → U6 → U7 → U8 (stop for review after each).
 
 ## Decisions (U2-R0, approved)
 1. Single global mode strip — yes (header tag removed in U2-R1; per-page "Source:" lines removed in U3a/U3b).
@@ -147,7 +153,7 @@ Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3
 
 ## Functional bug backlog — tracked separately, NOT changed during the visual redesign
 Each fix needs its own scoped commit with tests. F1, F2, F4, F5, F6 are approved and scheduled above; F3 and F7 still need a decision.
-- F1: after completion, Run Batch stays on DRAINING/UNRESOLVED and Create stays disabled until reload (`refresh()` never clears `batch` when the snapshot has no batch).
+- F1 (fixed, F1 commit): after completion, Run Batch stays on DRAINING/UNRESOLVED and Create stays disabled until reload (`refresh()` never clears `batch` when the snapshot has no batch).
 - F2: FAULT/PAUSED batch remains active after disconnect + reconnect; Reset then returns `invalid_state:READY`; "New batch setup" is undone by the next snapshot. Reproduced again during F4 screenshots (a run on a DB whose last batch faulted could not create a new batch). Related gap for the F2 fix: in hardware mode the dashboard offers no Reset fault control (Reset lives only under Simulator tools), although `/api/device/reset` targets the active transport.
 - F3: batches persist scenario `normal` because `createBatch` does not send the selected scenario.
 - F4 (fixed: shell part in U2-R2, pages in the F4 commit): hardcoded simulator/phase wording shown in hardware mode (Overview cards, Live State sensor tiles, "Reset in Simulator Tools" advice, "Phase 1/2" text).

@@ -49,6 +49,7 @@ export const api = {
   begin: (id: number) => post<Batch>(`/api/batches/${id}/begin`),
   gateClosed: (id: number) => post<Batch>(`/api/batches/${id}/gate-closed-confirm`),
   stop: (id: number) => post<Batch>(`/api/batches/${id}/stop`),
+  batch: (id: number) => req<Batch>(`/api/batches/${id}`),
   batchEvents: (id: number) => req<BatchEvents>(`/api/batches/${id}/events`),
   analytics: () => req<Record<string, unknown>>('/api/analytics'),
   exportText: async (id: number, kind: string) => {
