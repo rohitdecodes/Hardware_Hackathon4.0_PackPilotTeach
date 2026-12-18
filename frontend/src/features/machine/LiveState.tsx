@@ -1,81 +1,258 @@
+import { useMemo, useState } from 'react'
+import { Activity, Info, WifiOff } from 'lucide-react'
 import type { Snapshot } from '../../types/api'
 import { StatusBadge } from '../../components/StatusBadge'
-import { POCKET_COUNT, pocketLabel } from '../../lib/pocket'
+import { EmptyState, PageHeader, Panel } from '../../components/ui/Panel'
+import { ContextChip } from '../../components/ui/ContextChip'
+import { Callout } from '../../components/ui/Callout'
+import { Disclosure } from '../../components/ui/Disclosure'
+import { KeyValueGrid, NOT_REPORTED } from '../../components/ui/KeyValueGrid'
+import { Metric, StatGroup } from '../../components/ui/Metric'
+import { ProgressBar } from '../../components/ui/ProgressBar'
+import { pocketLabel } from '../../lib/pocket'
+import { KIND_LABEL, pocketStates, type PocketState } from '../../lib/pocketCycles'
+import { reasonLabel, servoStateLabel } from '../../lib/labels'
+import { deviceUptime, eventLabel, eventSummary } from '../../lib/eventSummary'
+import { PocketList, PocketWheel, WheelLegend, type WheelMode } from './PocketWheel'
+
+type DeviceEvent = { event_type: string; payload: Record<string, unknown> }
 
 interface Props {
   snapshot: Snapshot | null
-  events: { event_type: string; payload: Record<string, unknown> }[]
+  events: DeviceEvent[]
 }
 
 /** Raw sensor fields of a SENSOR_RAW event (protocol v1: booleans). */
 const SENSORS = [['ir1', 'IR1 (inspect)'], ['ir2', 'IR2 (exit)'], ['home', 'Home switch'], ['feeler', 'Feeler']] as const
 
+const latest = (events: DeviceEvent[], type: string) => [...events].reverse().find((e) => e.event_type === type)
+
+/** Machine-state words stay verbatim; allow line breaks after underscores so long states fit the hub. */
+function breakable(state: string) {
+  return state.split('_').flatMap((part, i, all) => (i < all.length - 1 ? [part, '_', <wbr key={i} />] : [part]))
+}
+
 export function LiveState({ snapshot, events }: Props) {
-  const pockets = Array.from({ length: POCKET_COUNT }, (_, i) => i)
+  const connected = Boolean(snapshot?.connected)
+  const mode: WheelMode = !connected ? 'offline' : snapshot?.heartbeat_healthy === false ? 'stale' : 'live'
+  const states = useMemo(() => pocketStates(snapshot?.items), [snapshot?.items])
+  const [selected, setSelected] = useState<number | null>(null)
+  const current = connected ? (snapshot?.pocket ?? null) : null
+  const state = snapshot?.state ?? 'DISCONNECTED'
+  const batch = snapshot?.batch ?? null
   // Sensor values are shown only when the device actually sent SENSOR_RAW; never inferred.
-  const lastRaw = [...events].reverse().find((e) => e.event_type === 'SENSOR_RAW')
+  const lastRaw = latest(events, 'SENSOR_RAW')
+  const lastHb = latest(events, 'HB')
+  const hasItems = states.some((s) => s.latest)
+
+  const centre = (
+    <>
+      <span className="text-meta text-ink-2">Machine state</span>
+      <span className="mt-0.5 text-[13px] leading-tight font-bold text-ink [overflow-wrap:anywhere]">{breakable(state)}</span>
+      {batch && connected && (
+        <span className="mt-1 text-meta text-ink-2 tabular-nums">Inspected {snapshot!.inspected} / {batch.target}</span>
+      )}
+    </>
+  )
+
   return (
     <div>
-      <h1 className="text-2xl font-bold">Live State</h1>
-      <p className="mt-1 text-sm text-slate-600">Device-reported state. Raw diagnostics are non-authoritative for counts.</p>
-      <div className="mt-4 flex items-center gap-3">
-        <StatusBadge value={snapshot?.state ?? 'DISCONNECTED'} />
-        <span className="text-sm">Current pocket: {pocketLabel(snapshot?.pocket)} · In flight: {snapshot?.in_flight ?? 0}</span>
-      </div>
-      <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
-        <div>Device ID: <strong>{snapshot?.device_id ?? 'unknown'}</strong></div>
-        <div>Firmware: <strong>{snapshot?.fw ?? '—'}</strong></div>
-        <div>Protocol: <strong>{snapshot?.protocol_version ?? '—'}</strong> · Heartbeat: <strong>{snapshot?.heartbeat_healthy == null ? 'n/a' : snapshot.heartbeat_healthy ? 'OK' : 'STALE'}</strong></div>
-        <div>Port: <strong>{snapshot?.port ?? '—'}</strong></div>
-        <div>State age: <strong>{snapshot?.connected ? 'live' : 'stale / disconnected'}</strong></div>
-      </dl>
-      <section aria-label="Pocket wheel" className="mt-5 flex flex-wrap gap-2">
-        {pockets.map((p) => {
-          const item = [...(snapshot?.items ?? [])].reverse().find((i) => i.pocket === p)
-          return (
-            <div key={p} className={`flex h-20 w-20 flex-col items-center justify-center rounded-full border-2 text-center font-bold ${snapshot?.pocket === p ? 'border-teal-700 bg-teal-100' : 'border-slate-300 bg-white'}`}>
-              <span>{pocketLabel(p)}</span>
-              {item && <span className="text-[10px] font-semibold">{item.classification ?? 'inspected'} · {item.route ?? 'no route'} · {item.exit_detected ? 'exited' : 'pending'}</span>}
+      <PageHeader title="Live State"
+        description="Device-reported machine state. Diagnostics are non-authoritative for batch counts."
+        context={<>
+          <ContextChip label="State"><StatusBadge value={state} /></ContextChip>
+          {connected && <ContextChip label="Current pocket">{pocketLabel(snapshot?.pocket)}</ContextChip>}
+          {batch && <ContextChip label="Batch"><span className="font-mono">{batch.lot_number}</span></ContextChip>}
+        </>} />
+
+      {!connected && (
+        <Callout tone="neutral" icon={WifiOff} className="mb-6">
+          No device connected. {hasItems ? 'Pocket results below are the last reported before disconnect; no position is shown.' : 'Connect a device to see live state.'}
+        </Callout>
+      )}
+      {mode === 'stale' && (
+        <Callout tone="warn" icon={Activity} role="status" className="mb-6">
+          Heartbeat STALE — the reported position may be out of date.
+        </Callout>
+      )}
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <Panel aria-label="Pocket wheel" title="Pocket wheel"
+          description="Schematic, P1 at the top, numbered clockwise. Shows reported results only."
+          actions={<span className="text-helper text-ink-2">
+            Current pocket: <strong className="text-ink">{connected ? pocketLabel(snapshot?.pocket) : '—'}</strong> · In flight: <strong className="text-ink tabular-nums">{snapshot?.in_flight ?? 0}</strong>
+          </span>}>
+          <div className="hidden sm:block">
+            <PocketWheel states={states} current={current} mode={mode} selected={selected} onSelect={setSelected}
+              animate={connected && state === 'RUNNING'} centre={centre} />
+          </div>
+          <div className="sm:hidden">
+            <PocketList states={states} current={current} mode={mode} selected={selected} onSelect={setSelected} />
+          </div>
+          <div className="mt-5 border-t border-line pt-4">
+            <WheelLegend />
+            <p className="mt-2 flex items-start gap-1.5 text-meta text-ink-2">
+              <Info size={14} aria-hidden className="mt-px shrink-0" />
+              Servo route commanded/settled is device-reported state, not physical position feedback. Exit detected is not destination confirmed; destination is confirmed only with a downstream sensor.
+            </p>
+          </div>
+          <PocketDetail state={selected == null ? null : states[selected]} onClear={() => setSelected(null)} />
+        </Panel>
+
+        <div className="grid gap-6">
+          <Panel title="Batch progress" aria-label="Batch progress">
+            {batch ? (
+              <div className="space-y-4">
+                <p className="flex flex-wrap items-center gap-2 text-body">
+                  <span className="font-mono font-semibold text-ink">{batch.lot_number}</span>
+                  <span className="text-ink-2">Target <strong className="text-ink tabular-nums">{batch.target}</strong></span>
+                </p>
+                <ProgressBar label="Inspected" value={snapshot?.inspected ?? 0} total={batch.target} />
+                <ProgressBar label="Exited" value={snapshot?.exits ?? 0} total={batch.target} inFlight={snapshot?.in_flight ?? 0} />
+              </div>
+            ) : (
+              <EmptyState title="No active batch">Start a batch in Run Batch to see progress here.</EmptyState>
+            )}
+            <section aria-label="Sorting diagnostics" className="mt-4">
+              <StatGroup className="grid-cols-3">
+                <Metric label="PASS routes" tone="ok" value={snapshot?.pass_count ?? 0} />
+                <Metric label="REJECT routes" tone="bad" value={snapshot?.reject_count ?? 0} />
+                <Metric label="Unknown" tone="neutral" value={snapshot?.unknown_count ?? 0} />
+              </StatGroup>
+            </section>
+          </Panel>
+
+          <Panel title="Device health" aria-label="Device health">
+            <KeyValueGrid items={[
+              { label: 'Connection', value: connected ? 'Connected' : 'Disconnected' },
+              { label: 'Heartbeat', value: snapshot?.heartbeat_healthy == null ? NOT_REPORTED : snapshot.heartbeat_healthy ? 'OK' : 'STALE' },
+              { label: 'Device ID', value: snapshot?.device_id, mono: true },
+              { label: 'Firmware', value: snapshot?.fw, mono: true },
+              { label: 'Protocol', value: snapshot?.protocol_version },
+              { label: 'Port', value: snapshot?.port, mono: true },
+              { label: 'Homed', value: snapshot ? (snapshot.homed ? 'Yes' : 'No') : null },
+              { label: 'State age', value: connected ? 'live' : 'stale / disconnected' },
+              { label: 'Gate (last heartbeat)', value: typeof lastHb?.payload.gate_state === 'string' ? lastHb.payload.gate_state : null },
+              { label: 'Home drift (last heartbeat)', value: typeof lastHb?.payload.home_drift === 'boolean' ? (lastHb.payload.home_drift ? 'Yes' : 'No') : null },
+            ]} className="grid-cols-2" />
+            <div className="mt-3 text-helper text-ink-2">
+              Capabilities: <span className="text-ink">{(snapshot?.capabilities ?? []).join(', ') || '—'}</span>
             </div>
-          )
-        })}
-      </section>
-      <section aria-label="Sorting diagnostics" className="mt-5 rounded bg-white p-4 shadow-sm text-sm">
-        <h2 className="font-bold">Sorting / diagnostics</h2>
-        <p className="mt-2">PASS routes: <strong>{snapshot?.pass_count ?? 0}</strong> · REJECT routes: <strong>{snapshot?.reject_count ?? 0}</strong> · Unknown: <strong>{snapshot?.unknown_count ?? 0}</strong> · Capabilities: <strong>{(snapshot?.capabilities ?? []).join(', ') || '—'}</strong></p>
-        <p>Servo route commanded/settled is device-reported state, not physical position feedback. Destination is confirmed only with a downstream sensor.</p>
-      </section>
-      <section aria-label="Sensors" className="mt-5 rounded bg-white p-4 text-sm shadow-sm">
-        <h2 className="font-bold">Sensors</h2>
-        {lastRaw ? (
-          <>
-            <p className="mt-1 text-slate-600">{snapshot?.connected ? 'Latest raw reading (SENSOR_RAW) from the device.' : 'Last raw reading (SENSOR_RAW) before disconnect — stale.'}</p>
-            <dl className="mt-2 grid gap-3 sm:grid-cols-4">
-              {SENSORS.map(([key, label]) => {
-                const v = lastRaw.payload[key]
+            {(snapshot?.protocol_warnings?.length ?? 0) > 0 && (
+              <ul aria-label="Protocol warnings" className="mt-3 list-disc pl-5 text-helper text-warn">
+                {snapshot!.protocol_warnings.map((w, i) => <li key={i}>{w}</li>)}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel title="Sensors" aria-label="Sensors">
+            {lastRaw ? (
+              <>
+                <p className="text-helper text-ink-2">{connected ? 'Latest raw reading (SENSOR_RAW) from the device.' : 'Last raw reading (SENSOR_RAW) before disconnect — stale.'}</p>
+                <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {SENSORS.map(([key, label]) => {
+                    const v = lastRaw.payload[key]
+                    return (
+                      <div key={key}>
+                        <dt className="text-helper text-ink-2">{label}</dt>
+                        <dd className="font-mono font-semibold text-ink">{typeof v === 'boolean' ? String(v) : NOT_REPORTED}</dd>
+                      </div>
+                    )
+                  })}
+                </dl>
+              </>
+            ) : (
+              <p className="text-helper text-ink-2">Not reported — the device has not sent raw sensor readings (SENSOR_RAW).</p>
+            )}
+          </Panel>
+        </div>
+      </div>
+
+      <EventTimeline events={events} />
+    </div>
+  )
+}
+
+function PocketDetail({ state, onClear }: { state: PocketState | null; onClear: () => void }) {
+  if (!state) return <p className="mt-4 text-helper text-ink-3">Select a pocket to see its item cycles.</p>
+  return (
+    <section aria-label={`${pocketLabel(state.pocket)} item cycles`} className="mt-4 rounded-panel border border-line bg-sunken p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-card font-semibold text-ink">{pocketLabel(state.pocket)} · {KIND_LABEL[state.kind]}</h3>
+        <button type="button" onClick={onClear} className="text-helper font-semibold text-accent hover:underline">Clear selection</button>
+      </div>
+      {state.cycles.length === 0 ? (
+        <p className="mt-2 text-helper text-ink-2">No item cycle reported in this pocket.</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[520px] text-left text-helper">
+            <thead className="text-ink-2">
+              <tr><th className="py-1.5 pr-3 font-medium">Item</th><th className="pr-3 font-medium">Classification</th><th className="pr-3 font-medium">Reason</th>
+                <th className="pr-3 font-medium">Route · servo</th><th className="pr-3 font-medium">Exit detected</th><th className="font-medium">Destination confirmed</th></tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {[...state.cycles].reverse().map((c) => {
+                const reason = reasonLabel(c.classification_reason)
+                const servo = servoStateLabel(c.servo_state)
                 return (
-                  <div key={key}>
-                    <dt className="text-slate-600">{label}</dt>
-                    <dd className="font-mono font-semibold">{typeof v === 'boolean' ? String(v) : 'Not reported'}</dd>
-                  </div>
+                  <tr key={c.item_seq} className="text-ink">
+                    <td className="py-1.5 pr-3 tabular-nums">#{c.item_seq}</td>
+                    <td className="pr-3">{c.classification ? <StatusBadge value={c.classification} /> : 'Awaiting classification'}</td>
+                    <td className="pr-3" title={c.classification_reason ?? undefined}>{c.classification_reason ? reason.label : '—'}</td>
+                    <td className="pr-3">{c.route ?? '—'}{c.servo_state ? <span className="text-ink-2" title={c.servo_state}> · {servo.label}</span> : ''}</td>
+                    <td className="pr-3">{c.exit_detected ? 'Yes' : 'No'}</td>
+                    <td>{c.destination_confirmed ? 'Yes' : 'No'}</td>
+                  </tr>
                 )
               })}
-            </dl>
-          </>
-        ) : (
-          <p className="mt-1 text-slate-600">Not reported — the device has not sent raw sensor readings (SENSOR_RAW).</p>
-        )}
-      </section>
-      <section aria-label="Event feed" className="mt-5 rounded bg-white p-4 shadow-sm">
-        <h2 className="font-bold">Recent events</h2>
-        {events.length === 0 ? <p className="mt-2 text-sm text-slate-500">No events yet. Connect a device to begin.</p> : (
-          <ul className="mt-2 space-y-1 text-sm">
-            {events.slice(-20).reverse().map((e, i) => (
-              <li key={i} className="border-b border-slate-100 py-1"><strong>{e.event_type}</strong> <span className="text-slate-500">{JSON.stringify(e.payload)}</span></li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+const TIMELINE_ROWS = 15
+
+function EventTimeline({ events }: { events: DeviceEvent[] }) {
+  const [all, setAll] = useState(false)
+  const newestFirst = [...events].reverse()
+  const shown = all ? newestFirst : newestFirst.slice(0, TIMELINE_ROWS)
+  return (
+    <Disclosure className="mt-6" title="Event timeline" icon={Activity}
+      summary={events.length ? `${events.length} most recent device events · seq and device uptime` : 'No events yet'}>
+      {events.length === 0 ? <p className="text-helper text-ink-2">No events yet. Connect a device to begin.</p> : (
+        <ol aria-label="Device events, newest first" className="divide-y divide-line">
+          {shown.map((e, i) => {
+            const label = eventLabel(e.event_type)
+            const summary = eventSummary(e.event_type, e.payload)
+            const seq = typeof e.payload.seq === 'number' ? `#${e.payload.seq}` : '—'
+            return (
+              <li key={`${String(e.payload.seq ?? '')}-${i}`} className="grid gap-x-4 gap-y-1 py-2.5 text-helper sm:grid-cols-[4.5rem_5.5rem_minmax(0,1fr)]">
+                <span className="font-mono text-ink-2 tabular-nums" title="Device sequence number">{seq}</span>
+                <span className="text-ink-2 tabular-nums" title="Device uptime (not wall-clock time)">{deviceUptime(e.payload.t)}</span>
+                <div className="min-w-0">
+                  <p className="text-ink">
+                    <strong className="font-semibold">{label.label}</strong>
+                    {label.known && <span className="ml-1.5 font-mono text-meta text-ink-3">{e.event_type}</span>}
+                    {summary && <span className="text-ink-2"> — {summary}</span>}
+                  </p>
+                  <details className="mt-1">
+                    <summary className="cursor-pointer text-meta font-semibold text-accent">Raw JSON</summary>
+                    <pre className="mt-1 overflow-x-auto rounded bg-sunken p-2 font-mono text-meta text-ink">{JSON.stringify(e.payload, null, 2)}</pre>
+                  </details>
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      {events.length > TIMELINE_ROWS && (
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-3 text-helper font-semibold text-accent hover:underline">
+          {all ? `Show latest ${TIMELINE_ROWS}` : `Show all ${events.length} events`}
+        </button>
+      )}
+    </Disclosure>
   )
 }

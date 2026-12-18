@@ -56,7 +56,7 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] Shared, backward-compatible additions: `StatusBadge size="md"`, `StatusTile variant="cell"`, `Metric` tone-coloured values (ok / bad / warn) and `flush`; other pages render unchanged
   - [x] Tests: 6 new Overview tests (strip order + pocket / homed, no claims while disconnected, operator action before strip, progress counts incl. in-flight, no duplicate source on active batch, F6 label verbatim + sentence-case heading); 48/48 pass; lint / typecheck / build pass
   - [x] Before / after screenshots: disconnected (1366, 390), hardware-not-connected, sort_mixed running / gate-close / terminal, sort_hard_fault fault (1366, 390), after-run at 390 / 768 / 1024 / 1440
-- [x] F6 — batch-record counts from persisted outcomes (backend + frontend) — **awaiting review**
+- [x] F6 — batch-record counts from persisted outcomes (backend + frontend) (`2bdd079`) — approved
   - [x] Backend `summarize_outcomes()` (`batch_rules.py`): every record in exactly one bucket — completed (execution COMPLETED only, split ALL_PASS / REJECTS_PRESENT / not evaluated), not_started (CREATED), in_progress (RUNNING / GATE_CLOSE_REQUIRED / DRAINING), faulted (execution FAULTED), aborted (execution or result ABORTED), unresolved (PAUSED, INCONSISTENT, CONNECTION_LOST, unvalidated REJECT, legacy rows)
   - [x] `/api/batches/summary` adds `outcomes`; `total`, `pass`, `reject`, `last_batch` unchanged (documented as legacy result-field counts) — existing clients keep working; no schema change, no record rewritten
   - [x] Legacy rows migrated without an outcome (execution default UNRESOLVED) are preserved and counted unresolved, never completed
@@ -64,7 +64,17 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] Shared `BatchSummary` / `BatchOutcomes` types (`types/api.ts`) used by `api.summary`, App state (type annotation only) and Overview
   - [x] Tests: backend `tests/test_batch_summary.py` (8: all buckets + precedence + sum invariant, legacy PASS never completed, empty, API keeps legacy fields, ALL_PASS vs REJECTS_PRESENT with a created batch excluded, running batch in progress, faulted batch, legacy row preserved). 5/5 API tests fail on the old endpoint. Frontend: 3 new F6 tests + 1 updated; 4 fail on the old Overview. Backend 103 passed (95 + 8), compileall OK; frontend 51/51, lint / typecheck / build pass
   - [x] Screenshots: same runs (sort_mixed 10 completed with rejects + sort_hard_fault faulted): before "2 / 1 / 1", after "1 completed (REJECTS PRESENT 1) of 2 · FAULTED 1"; 1366 + 390 and tablet / desktop widths
-- [ ] U3b — Live State (wheel built here first; reused compact on Run Batch)
+- [x] U3b — Live State (Block 1) — **awaiting review**
+  - [x] `PocketWheel` (SVG, P1 at 12 o'clock, P1–P8 clockwise): per-pocket state from reported item cycles only (`lib/pocketCycles.ts`): PASS / REJECT / UNKNOWN / Awaiting classification / No item; solid ring = exit detected, dashed = no exit yet; latest item_seq wins on pocket reuse, with cycle count
+  - [x] Reported position: halo + hub pointer on the device-reported pocket only; none while disconnected; amber + STALE callout when heartbeat is stale; 200 ms fade only while RUNNING (disabled by reduced motion). No angles, rotation arrows, speed or next-pocket prediction
+  - [x] Centre: machine state verbatim (+ inspected / target with an active batch); legend names every state in text; exit-detected ≠ destination-confirmed note kept
+  - [x] Pockets are keyboard-selectable (Enter / Space); detail table per pocket: item, classification, humanised reason (code in title), route · servo state, exit detected, destination confirmed
+  - [x] Below 640 px: `PocketList` (P1–P8 rows, same data and selection) replaces the wheel
+  - [x] Compact display-only variant (`compact`) with glyphs, for reuse in Run Batch (U3a)
+  - [x] Batch progress (inspected; exited with in-flight), PASS / REJECT / Unknown route counts; device health (Not reported for anything not sent; gate and home drift only from the latest HB event); sensors only from SENSOR_RAW; protocol warnings listed when present
+  - [x] Event timeline: collapsed by default, newest first, latest 15 with "Show all", seq + device uptime only, readable summary (`lib/eventSummary.ts`) with the raw code, expandable raw JSON
+  - [x] Tests: LiveState 3 F5 tests rewritten for the wheel + 15 new; eventSummary 2. Frontend 68/68, lint / typecheck / build pass
+  - [x] Screenshots: target-10 sort_mixed run (running, terminal, pocket detail, timeline open) and sort_hard_fault at 1366 + 390 / 768 / 1024 / 1440
   - [ ] `PocketWheel` SVG: 8 nodes, P1 at 12 o'clock, clockwise, captioned "Schematic — updates only on reported pocket changes"; no angles, no sensor callouts placed around the wheel, no rotation arrow / next-pocket marker
   - [ ] Node states from `snapshot.items` only (latest `item_seq` per pocket): PASS / REJECT / UNKNOWN / awaiting classification / in flight (classified, no exit) / exit detected; nut glyph only where an item cycle exists; empty pockets neutral
   - [ ] Current reported pocket: teal halo + pointer + text (not colour alone); centre = reported pocket, machine-state badge, inspected / target
@@ -115,7 +125,7 @@ API endpoints and request / response shapes; WebSocket handling and reconnect; A
 4. F1 and F2 — separate functional commits with regression tests before U3a is accepted; safety and no-auto-resume rules preserved.
 5. Reference PNGs — committed separately under `design-references/`, excluded from the frontend build.
 
-Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b → F1 → F2 → U3a → U4 → U5 → U6 → U7 → U8 (stop for review after each).
+Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b ✓ → F1 → F2 → U3a → U4 → U5 → U6 → U7 → U8 (stop for review after each).
 
 ## Decisions (U2-R0, approved)
 1. Single global mode strip — yes (header tag removed in U2-R1; per-page "Source:" lines removed in U3a/U3b).

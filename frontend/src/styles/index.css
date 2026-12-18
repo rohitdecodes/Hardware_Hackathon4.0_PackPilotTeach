@@ -113,3 +113,10 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Live State wheel: 200 ms fade when the reported pocket changes (disabled by reduced motion above). */
+@keyframes halo-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.halo-in { animation: halo-in 200ms ease-out; }
