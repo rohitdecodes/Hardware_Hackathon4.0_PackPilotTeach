@@ -154,7 +154,14 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] Simulator tools: violet border + "SIMULATOR ONLY — acts on the simulated device" label + one-line description; Reset fault / Purge / Fault scenario wording and behaviour unchanged
   - [x] Tests: `AnalyticsPanel.test.tsx` (7), `app/simulatorTools.test.tsx` (1)
   - Not changed (backend): printable certificate HTML styling (`reports.py`) — left as-is to keep U6 frontend-only
-- [ ] U7 — Responsive / accessibility / state polish (refinement plan §8 checklist; 390 / 768 / 1024 / 1366 / 1440)
+- [x] U7 — Responsive / accessibility / state polish (Block 5) — **implemented; awaiting review**
+  - [x] Audit (headless Chrome, in-page checks, scratch script outside the repo): 4 pages × 5 widths (390 / 768 / 1024 / 1366 / 1440) × disconnected and post-run FAULT states, plus hardware-not-connected, mobile drawer and keyboard focus. Checked: page-level horizontal overflow, elements escaping their container, unnamed buttons / links, unlabelled inputs, heading-level jumps, duplicate ids, targets < 24 px (WCAG 2.2 target size)
+  - [x] Before: no overflow, no unnamed controls, no unlabelled inputs, no duplicate ids, no heading jumps; lot buttons 20 px tall (< 24 px). After: lot buttons ≥ 24 px; only remaining hit is the visually hidden skip link (expands when focused)
+  - [x] Skip link "Skip to main content" → focusable `<main id="main-content">`
+  - [x] Choosing a page moves focus to the page content; mobile drawer returns focus to the menu button on Escape / close (focus already moved into it on open)
+  - [x] Batch detail scroll respects prefers-reduced-motion; long lot numbers wrap in mobile cards (table keeps one line with its own scroll)
+  - [x] Consistency: Overview fault advice aligned with the approved F2 wording ("stop the machine and isolate power using the hardware team's approved procedure before reaching into the mechanism"; "Recovery steps are on Run Batch"); "do not auto-resume" kept
+  - [x] Tests: `app/a11y.test.tsx` (3); sourceWording updated for the aligned advice. Frontend 134/134
 - [ ] U8 — Full regression (frontend + backend), before/after walkthrough, PR (no merge without approval)
 
 ## Design-reference comparison (R-REF)
@@ -178,7 +185,7 @@ API endpoints and request / response shapes; WebSocket handling and reconnect; A
 4. F1 and F2 — separate functional commits with regression tests before U3a is accepted; safety and no-auto-resume rules preserved.
 5. Reference PNGs — committed separately under `design-references/`, excluded from the frontend build.
 
-Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b ✓ → F1 ✓ → F2 ✓ → U3a ✓ → U4 ✓ → U5 ✓ → U6 ✓ → U7 → U8 (stop for review after each).
+Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b ✓ → F1 ✓ → F2 ✓ → U3a ✓ → U4 ✓ → U5 ✓ → U6 ✓ → U7 ✓ → U8 (stop for review after each).
 
 ## Decisions (U2-R0, approved)
 1. Single global mode strip — yes (header tag removed in U2-R1; per-page "Source:" lines removed in U3a/U3b).

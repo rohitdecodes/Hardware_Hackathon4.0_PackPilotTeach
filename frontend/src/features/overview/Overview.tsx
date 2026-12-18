@@ -34,7 +34,7 @@ export function Overview({ snapshot, backendOk, products, summary, onGoRun }: Pr
       {(batch?.result === 'FAULT' || batch?.result === 'PAUSED') && (
         <Callout role="alert" tone="bad" icon={AlertOctagon} className="mb-6">
           <strong>Operator action required:</strong> {batch.reject_reason ?? 'fault'} — do not auto-resume.
-          For feeler/jam faults, stop/power off the machine before clearing.
+          For feeler or jam faults, stop the machine and isolate power using the hardware team's approved procedure before reaching into the mechanism. Recovery steps are on Run Batch.
         </Callout>
       )}
       {snapshot?.state === 'GATE_CLOSE_REQUIRED' && (

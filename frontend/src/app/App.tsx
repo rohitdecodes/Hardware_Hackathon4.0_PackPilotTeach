@@ -48,12 +48,20 @@ export function App() {
   // Presentation-only: mobile navigation drawer.
   const [navOpen, setNavOpen] = useState(false)
   const navCloseRef = useRef<HTMLButtonElement | null>(null)
+  const navOpenRef = useRef<HTMLButtonElement | null>(null)
+  const mainRef = useRef<HTMLElement | null>(null)
+  const pageMoved = useRef(false)
   useEffect(() => {
     if (!navOpen) return
     navCloseRef.current?.focus()
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setNavOpen(false) }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    const opener = navOpenRef.current
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      // U7: return focus to the menu button unless navigation moved it to the new page
+      if (!pageMoved.current && opener?.isConnected) opener.focus()
+    }
   }, [navOpen])
 
   const loadPorts = useCallback(async () => {
@@ -144,12 +152,18 @@ export function App() {
   const shownMode: 'simulator' | 'hardware' =
     connected && (snapshot?.source === 'hardware' || snapshot?.source === 'simulator') ? snapshot.source : sourceMode
 
-  const goTo = (id: Page) => { setPage(id); setNavOpen(false) }
+  // U7: after choosing a page, move keyboard / screen-reader focus to the new page content.
+  const goTo = (id: Page) => {
+    pageMoved.current = true
+    setPage(id); setNavOpen(false)
+    requestAnimationFrame(() => { mainRef.current?.focus({ preventScroll: true }); pageMoved.current = false })
+  }
   const fieldCls = 'h-9 rounded-control border border-line-input bg-surface px-2.5 text-body text-ink'
   const stripCls = 'flex items-start gap-2 border-t px-4 py-2 text-helper font-semibold sm:px-6'
 
   return (
     <div className="min-h-screen lg:flex">
+      <a href="#main-content" className="sr-only z-50 rounded-control bg-accent px-3 py-2 font-semibold text-white focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to main content</a>
       {navOpen && <div aria-hidden className="fixed inset-0 z-30 bg-ink/50 lg:hidden" onClick={() => setNavOpen(false)} />}
       <aside id="primary-nav" aria-label="Primary"
         className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col overflow-y-auto bg-shell text-shell-ink transition-[transform,visibility] duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0 ${navOpen ? '' : 'max-lg:invisible max-lg:-translate-x-full'}`}>
@@ -230,7 +244,7 @@ export function App() {
       <div className="min-w-0 flex-1">
         <header className="z-20 border-b border-line bg-surface shadow-panel lg:sticky lg:top-0">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 sm:px-6">
-            <button type="button" aria-label="Open navigation" aria-expanded={navOpen} aria-controls="primary-nav" onClick={() => setNavOpen(true)}
+            <button ref={navOpenRef} type="button" aria-label="Open navigation" aria-expanded={navOpen} aria-controls="primary-nav" onClick={() => setNavOpen(true)}
               className="-ml-1 grid size-9 place-items-center rounded-control text-ink-2 hover:bg-neutral-soft lg:hidden">
               <Menu size={20} aria-hidden />
             </button>
@@ -313,7 +327,7 @@ export function App() {
             {!backendOk && <Callout role="alert" tone="bad" icon={ServerOff}>Backend unavailable — start the FastAPI backend, then this page will reconnect.</Callout>}
           </div>
         )}
-        <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+        <main id="main-content" ref={mainRef} tabIndex={-1} className="mx-auto max-w-[1440px] px-4 py-6 outline-none sm:px-6">
           {page === 'overview' && <Overview snapshot={snapshot} backendOk={backendOk} products={products} summary={summary} onGoRun={() => setPage('run')} />}
           {page === 'run' && (
             <RunBatch snapshot={snapshot} products={products} batch={batch} setBatch={holdBatch}

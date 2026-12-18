@@ -77,7 +77,8 @@ export function RecentBatches({ batches, products = [] }: { batches: Batch[]; pr
   useEffect(() => {
     if (!detail) return
     detailRef.current?.focus({ preventScroll: true })
-    detailRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    detailRef.current?.scrollIntoView?.({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
   }, [detail])
 
   return (
@@ -145,7 +146,7 @@ export function RecentBatches({ batches, products = [] }: { batches: Batch[]; pr
                     const sel = detail?.batch.id === b.id
                     return (
                       <tr key={b.id} className={sel ? 'bg-accent-soft' : 'hover:bg-sunken'} aria-current={sel ? 'true' : undefined}>
-                        <td className={`sticky left-0 z-10 px-4 py-2 ${sel ? 'bg-accent-soft' : 'bg-surface'}`}>
+                        <td className={`sticky left-0 z-10 whitespace-nowrap px-4 py-2 ${sel ? 'bg-accent-soft' : 'bg-surface'}`}>
                           <LotButton batch={b} loading={loadingId === b.id} onOpen={open} />
                           <span className="block whitespace-nowrap text-meta text-ink-2 tabular-nums">{rawTimestamp(b.started_at) ?? 'Not started'}</span>
                         </td>
@@ -196,7 +197,7 @@ export function RecentBatches({ batches, products = [] }: { batches: Batch[]; pr
 function LotButton({ batch, loading, onOpen }: { batch: Batch; loading: boolean; onOpen: (id: number) => void }) {
   return (
     <button type="button" onClick={() => void onOpen(batch.id)} aria-busy={loading || undefined}
-      className="whitespace-nowrap font-mono font-semibold text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent">
+      className="inline-flex min-h-6 items-center font-mono font-semibold text-accent underline [overflow-wrap:anywhere] decoration-accent/40 underline-offset-2 hover:decoration-accent">
       {batch.lot_number}
     </button>
   )

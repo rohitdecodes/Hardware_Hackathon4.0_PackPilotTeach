@@ -72,7 +72,7 @@ describe('Overview', () => {
       backendOk products={[]} summary={null} onGoRun={() => {}} />)
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('do not auto-resume')
-    expect(alert).toHaveTextContent('stop/power off the machine before clearing')
+    expect(alert).toHaveTextContent("stop the machine and isolate power using the hardware team's approved procedure before reaching into the mechanism")
     expect(alert.textContent).not.toMatch(/Phase|simulated/)
   })
 })
