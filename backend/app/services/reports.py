@@ -54,24 +54,62 @@ PASS: {batch.get('pass_count', 0)} · REJECT: {batch.get('reject_count', 0)} · 
 </body></html>"""
 
 
+def _recorded(v) -> int | None:
+    """A stored count, or None when the record does not hold one (legacy NULL / absent)."""
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+#: Pocket-chart key for an item cycle without a stored classification. It is not
+#: UNKNOWN (a classification the device reported); it is the absence of one.
+NOT_CLASSIFIED = "NOT_CLASSIFIED"
+
+
 def compute_analytics(batches: list[dict], cycles: list[dict], faults: list[dict]) -> dict:
-    inspected = sum(b.get("inspected_count", 0) for b in batches)
-    exits = sum(b.get("exit_count", 0) for b in batches)
-    passed = sum(b.get("pass_count", 0) for b in batches)
-    rejected = sum(b.get("reject_count", 0) for b in batches)
-    total_ms = sum(b.get("duration_ms") or 0 for b in batches)
+    """Aggregate stored records. Missing values are never counted as zero (U8).
+
+    - Phase 1 rows may hold NULL counts: they are left out of the sums and
+      reported in `records_missing_counts`.
+    - Phase 1/2 and non-sorting batches recorded no PASS / REJECT
+      classification (the Phase 3 migration reads their counters as 0), so
+      yield and reject rate use classified items (PASS + REJECT + UNKNOWN) as
+      the denominator, never inspected items; with none, they are None
+      (not evaluated), not 0.
+    - Throughput uses only batches that stored both exits and run time.
+    """
+    inspected = exits = passed = rejected = unknown = 0
+    missing_counts = without_classification = 0
+    timed_exits = total_ms = 0
+    for b in batches:
+        ins, ex = _recorded(b.get("inspected_count")), _recorded(b.get("exit_count"))
+        p, r, u = _recorded(b.get("pass_count")), _recorded(b.get("reject_count")), _recorded(b.get("unknown_count"))
+        if ins is None or ex is None:
+            missing_counts += 1
+        inspected += ins or 0
+        exits += ex or 0
+        classified_here = (p or 0) + (r or 0) + (u or 0)
+        passed, rejected, unknown = passed + (p or 0), rejected + (r or 0), unknown + (u or 0)
+        if (ins or 0) > 0 and classified_here == 0:
+            without_classification += 1
+        ms = _recorded(b.get("duration_ms"))
+        if ex is not None and ms:
+            timed_exits += ex
+            total_ms += ms
+    classified = passed + rejected + unknown
     reasons = Counter(c.get("classification_reason") for c in cycles if c.get("classification") == "REJECT" and c.get("classification_reason"))
     pockets: dict[str, Counter] = {}
     for c in cycles:
         key = f"P{int(c['pocket']) + 1}"
-        pockets.setdefault(key, Counter())[c.get("classification") or "UNKNOWN"] += 1
+        pockets.setdefault(key, Counter())[c.get("classification") or NOT_CLASSIFIED] += 1
     return {
         "batches": len(batches),
         "completed": sum(1 for b in batches if b.get("execution_status") == "COMPLETED"),
         "inspected": inspected, "exits": exits, "pass_count": passed, "reject_count": rejected,
-        "reject_rate": (rejected / inspected) if inspected else 0.0,
-        "yield": (passed / inspected) if inspected else 0.0,
-        "throughput_per_min": (exits / (total_ms / 60000)) if total_ms else 0.0,
+        "unknown_count": unknown, "classified": classified,
+        "reject_rate": (rejected / classified) if classified else None,
+        "yield": (passed / classified) if classified else None,
+        "throughput_per_min": (timed_exits / (total_ms / 60000)) if total_ms else None,
+        "records_missing_counts": missing_counts,
+        "records_without_classification": without_classification,
         "fault_count": len(faults),
         "faults_by_code": dict(Counter(f["code"] for f in faults)),
         "reject_reasons": dict(reasons),

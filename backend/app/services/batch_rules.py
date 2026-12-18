@@ -106,3 +106,59 @@ def derive_outcomes(*, terminal: str | None, validation_ok: bool,
     if execution == "COMPLETED" and unknown_count > 0:
         quality = "NOT_EVALUATED"
     return execution, quality
+
+
+# --- Batch-record outcome summary (F6) --------------------------------------
+#
+# Counts come from the persisted execution/quality outcome (derive_outcomes),
+# never from the legacy `result` field alone. Only execution_status COMPLETED
+# counts as completed; running, unresolved, faulted and aborted batches never
+# do. Every record lands in exactly one bucket, so the buckets sum to total.
+
+#: Batch results that mean the batch has not finished yet.
+NOT_STARTED_RESULTS = frozenset({"CREATED"})
+IN_PROGRESS_RESULTS = frozenset({"RUNNING", "GATE_CLOSE_REQUIRED", "DRAINING"})
+
+OUTCOME_KEYS = (
+    "completed", "completed_all_pass", "completed_with_rejects", "completed_not_evaluated",
+    "not_started", "in_progress", "faulted", "aborted", "unresolved",
+)
+
+
+def summarize_outcomes(rows) -> dict[str, int]:
+    """Count batch records by outcome.
+
+    ``rows`` yields ``(result, execution_status, quality_status)``. Precedence:
+
+    1. ``execution_status == COMPLETED`` -> completed, split by quality
+       (ALL_PASS / REJECTS_PRESENT / anything else = not evaluated).
+    2. result CREATED -> not_started; RUNNING / GATE_CLOSE_REQUIRED /
+       DRAINING -> in_progress.
+    3. ``execution_status == FAULTED`` -> faulted (includes a faulted batch
+       later marked ABORTED by a fault reset).
+    4. ``execution_status == ABORTED`` or result ABORTED -> aborted (an
+       operator stop sets result ABORTED but leaves execution UNRESOLVED).
+    5. everything else -> unresolved: PAUSED, INCONSISTENT, CONNECTION_LOST,
+       unvalidated REJECT, and legacy rows migrated without an outcome.
+    """
+    counts = dict.fromkeys(OUTCOME_KEYS, 0)
+    for result, execution, quality in rows:
+        if execution == "COMPLETED":
+            counts["completed"] += 1
+            if quality == "ALL_PASS":
+                counts["completed_all_pass"] += 1
+            elif quality == "REJECTS_PRESENT":
+                counts["completed_with_rejects"] += 1
+            else:
+                counts["completed_not_evaluated"] += 1
+        elif result in NOT_STARTED_RESULTS:
+            counts["not_started"] += 1
+        elif result in IN_PROGRESS_RESULTS:
+            counts["in_progress"] += 1
+        elif execution == "FAULTED":
+            counts["faulted"] += 1
+        elif execution == "ABORTED" or result == "ABORTED":
+            counts["aborted"] += 1
+        else:
+            counts["unresolved"] += 1
+    return counts

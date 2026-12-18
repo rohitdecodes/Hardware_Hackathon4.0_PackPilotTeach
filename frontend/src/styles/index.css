@@ -1,14 +1,122 @@
 @import "tailwindcss";
 
+/*
+ * PackPilot-Teach design tokens — "Precision Industrial Console".
+ * Grey-first surfaces; colour is reserved for actions and abnormal/status
+ * states, and every status colour is always paired with a text label.
+ * Contrast (WCAG 2.2 AA) checked for every text/surface and control-border pair:
+ * ink-3 >= 4.8:1 on all surfaces; line-input >= 3:1 against white/sunken.
+ */
 @theme {
-  --color-ink: #17202b;
-  --color-panel: #ffffff;
-  --color-bg: #eef1f4;
+  /* Surfaces */
+  --color-canvas: #f4f6f8;      /* off-white workspace */
+  --color-surface: #ffffff;
+  --color-sunken: #f7f8fa;
+  --color-line: #dde2e8;        /* dividers, panel borders (decorative) */
+  --color-line-strong: #c4ccd6; /* emphasised dividers */
+  --color-line-input: #808c9e;  /* form-control / toggle boundaries (>= 3:1) */
+
+  /* Text */
+  --color-ink: #111827;   /* primary text */
+  --color-ink-2: #475467; /* secondary text, labels (7.7:1) */
+  --color-ink-3: #5f6b7e; /* helper / metadata (>= 4.8:1 on every surface) */
+  --color-ink-4: #8a94a6; /* placeholders and decorative marks only (3:1) — never for essential text */
+
+  /* Navigation shell — midnight navy */
+  --color-shell: #0e1a2b;       /* sidebar */
+  --color-shell-2: #16243a;     /* raised areas / hover */
+  --color-shell-line: #24344d;  /* dividers (decorative) */
+  --color-shell-ink: #e6ecf3;   /* primary text (14.7:1) */
+  --color-shell-ink-2: #9fb0c6; /* secondary text (7.9:1 on shell, 7.1:1 on shell-2) */
+  --color-shell-input: #6b7d96; /* control boundaries on the shell (>= 3.7:1) */
+  --color-shell-focus: #2dd4bf; /* focus ring on the shell (9.4:1) */
+
+  /* Primary action accent (teal) */
   --color-accent: #0f766e;
-  --color-warn: #b45309;
-  --color-danger: #b91c1c;
-  --color-pass: #15803d;
-  --font-sans: "Segoe UI", system-ui, sans-serif;
+  --color-accent-hover: #115e59;
+  --color-accent-soft: #e6f4f2;
+
+  /* Status (always with text) */
+  --color-ok: #15803d;
+  --color-ok-soft: #ecfdf3;
+  --color-bad: #b42318;
+  --color-bad-soft: #fef3f2;
+  --color-warn: #b54708;
+  --color-warn-soft: #fffaeb;
+  --color-info: #1d4ed8;
+  --color-info-soft: #eff4ff;
+  --color-neutral: #475467;
+  --color-neutral-soft: #f2f4f7;
+
+  /* Device source */
+  --color-sim: #6941c6;
+  --color-sim-soft: #f4f3ff;
+  --color-hw: #0f766e;
+  --color-hw-soft: #e6f4f2;
+
+  /* Typography */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  /* Type scale (size / line height). Use these instead of ad-hoc text-[..px]. */
+  --text-page: 1.5rem;          /* 24 — page title */
+  --text-page--line-height: 2rem;
+  --text-page--font-weight: 600;
+  --text-section: 1rem;         /* 16 — section / panel title */
+  --text-section--line-height: 1.5rem;
+  --text-section--font-weight: 600;
+  --text-card: 0.875rem;        /* 14 — card / tile title, labels */
+  --text-card--line-height: 1.25rem;
+  --text-body: 0.875rem;        /* 14 — body */
+  --text-body--line-height: 1.375rem;
+  --text-helper: 0.8125rem;     /* 13 — helper, descriptions */
+  --text-helper--line-height: 1.25rem;
+  --text-meta: 0.75rem;         /* 12 — metadata, overlines; smallest size used */
+  --text-meta--line-height: 1rem;
+  --text-hero: 2rem;            /* 32 — hero numeric */
+  --text-hero--line-height: 2.25rem;
+  --text-stat: 1.5rem;          /* 24 — stat-cell numeric */
+  --text-stat--line-height: 2rem;
+
+  /* Radii */
+  --radius-control: 6px;
+  --radius-panel: 10px;
+
+  /* Elevation — restrained; borders carry the structure */
+  --shadow-panel: 0 1px 2px rgb(16 24 40 / 0.05);
+  --shadow-raised: 0 1px 3px rgb(16 24 40 / 0.08), 0 1px 2px rgb(16 24 40 / 0.04);
 }
-body { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); }
-:focus-visible { outline: 3px solid #0f766e; outline-offset: 2px; }
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  /* The teal accent is only 3.2:1 against navy; use the brighter ring there. */
+  .bg-shell :focus-visible, .bg-shell:focus-visible { outline-color: var(--color-shell-focus); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Live State wheel: 200 ms fade when the reported pocket changes (disabled by reduced motion above). */
+@keyframes halo-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.halo-in { animation: halo-in 200ms ease-out; }

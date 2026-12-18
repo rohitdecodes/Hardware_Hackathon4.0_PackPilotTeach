@@ -1,4 +1,4 @@
-import type { Batch, BatchEvents, Product, SerialPortInfo, Snapshot } from '../types/api'
+import type { Batch, BatchEvents, BatchSummary, Product, SerialPortInfo, Snapshot } from '../types/api'
 
 const BASE: string = import.meta.env.VITE_API_BASE ?? 'http://127.0.0.1:8000'
 export const WS_URL = BASE.replace(/^http/, 'ws') + '/ws'
@@ -42,13 +42,14 @@ export const api = {
   commission: (id: number, technician: string, evidence_note: string, confirmed: boolean) =>
     post<Product>(`/api/products/${id}/commission`, { technician, evidence_note, confirmed }),
   batches: () => req<{ items: Batch[]; total: number }>('/api/batches?limit=50'),
-  summary: () => req<{ total: number; pass: number; reject: number; last_batch: Batch | null }>('/api/batches/summary'),
+  summary: () => req<BatchSummary>('/api/batches/summary'),
   createBatch: (product_id: number, target: number) =>
     post<Batch>('/api/batches/start', { product_id, target }),
   gateOpen: (id: number) => post<Batch>(`/api/batches/${id}/gate-open-confirm`),
   begin: (id: number) => post<Batch>(`/api/batches/${id}/begin`),
   gateClosed: (id: number) => post<Batch>(`/api/batches/${id}/gate-closed-confirm`),
   stop: (id: number) => post<Batch>(`/api/batches/${id}/stop`),
+  batch: (id: number) => req<Batch>(`/api/batches/${id}`),
   batchEvents: (id: number) => req<BatchEvents>(`/api/batches/${id}/events`),
   analytics: () => req<Record<string, unknown>>('/api/analytics'),
   exportText: async (id: number, kind: string) => {
