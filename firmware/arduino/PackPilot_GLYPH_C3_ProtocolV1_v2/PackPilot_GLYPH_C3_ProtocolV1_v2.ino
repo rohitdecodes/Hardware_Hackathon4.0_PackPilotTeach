@@ -1,5 +1,5 @@
 // ============================================================================
-// PackPilot-Teach — PCBCupid GLYPH C3 (ESP32-C3) Protocol v1 Firmware (v2.0)
+// PackPilot-Teach — PCBCupid GLYPH C3 (ESP32-C3) Protocol v1 Firmware (v2.0.1-t1)
 // Chunk 1 + Chunk 2 Audit-Clean Release:
 //   - Aligns with firmware/include/packpilot/machine_core.hpp & board_config.hpp
 //   - 100% non-blocking cooperative tick loop (HB & BATCH_STOP stay responsive)
@@ -8,6 +8,15 @@
 //   - Truthful HB telemetry (home_drift: null until measured; gate_confirmed_by)
 //   - Safety gates FALSE by default for Stage T1 USB-only bring-up
 //   - Zero external Arduino libraries required (works on ESP32 Core 2.x & 3.x)
+//
+// v2.0.1-t1 (Stage T1 integration fixes; protocol v1 and safety unchanged):
+//   - HB home_drift is the protocol's boolean (false: no drift detector yet)
+//     and HB carries only protocol v1 fields (gate_confirmed_by removed); the
+//     backend rejected every v2.0 HB, so the heartbeat never became healthy.
+//   - HELLO reply is DEVICE_READY then ACK, so the host has DEVICE_READY in
+//     hand when the ACK arrives (see the HELLO handler).
+//   - fw = "glyphc3-2.0.1-t1" so the dashboard shows which build is flashed.
+//   - The three safety gates are locked FALSE at compile time for this build.
 //
 // Arduino IDE Settings:
 //   Board: Pcbcupid GLYPH C3 (or ESP32C3 Dev Module)
@@ -28,6 +37,12 @@ inline constexpr bool kBoardPinsVerified        = true;   // Breadboard verified
 inline constexpr bool kAllowMotorOutputs        = false;  // H6 gate: 28BYJ-48 ULN2003 coils
 inline constexpr bool kAllowServoOutputs        = false;  // H6 gate: Tower Pro MG995 PWM
 inline constexpr bool kFeelerSafeDivertApproved = false;  // H6 gate: feeler -> REJECT vs FAULT
+
+// Stage T1 build lock: this firmware identifies itself as a T1 build, so it
+// must not compile with any gate open. Lifting a gate needs H6 sign-off and
+// a new firmware version, not an edit to this file alone.
+static_assert(!kAllowMotorOutputs && !kAllowServoOutputs && !kFeelerSafeDivertApproved,
+              "Stage T1 build: motor, servo and feeler-divert gates must stay false");
 
 // Verified As-Built GLYPH C3 Pin Map (Components UP, USB-C DOWN)
 inline constexpr int kPinIr1Pocket = 0;   // Left Pin 9  (D0)  3.3V sensor
@@ -98,6 +113,11 @@ inline const char* servoStateToString(ServoState s) {
 using namespace packpilot;
 
 // -------------------- PROFILE CONFIGURATION (ATOMIC UPDATE) -----------------
+// PROVISIONAL DEFAULTS: every value below is a placeholder, NOT a bench
+// measurement. They are unchanged from v2.0 and must be replaced through
+// SET_PROFILE with measured values during commissioning (H7) before any
+// hardware batch. Stage T1 exercises none of the motion/timing values;
+// the active levels only decide how SENSOR_RAW reports each input.
 struct ProfileConfig {
   int  profileId              = 1;
   int  stepsPerRev            = 4096;  // Nominal; update via SET_PROFILE after H7
@@ -137,10 +157,11 @@ bool homed = false;
 bool gateOpen = false;
 bool unresolvedFault = false;
 bool diagStreamOn = false;
-bool hasMeasuredHomeDrift = false;
-int  measuredHomeDrift = 0;
+// Protocol v1 HB home_drift is a boolean fault flag. This firmware has no
+// home-drift detector yet, so it always reports false (no drift detected).
+bool homeDriftDetected = false;
 
-uint32_t devSeq = 0;
+unsigned long devSeq = 0;  // unsigned long matches every "%lu" in the emitters
 int currentPocket = 0;
 int stepPhase = 0;
 
@@ -269,7 +290,7 @@ void emitDeviceReady() {
     : "[\"usb_jsonl\",\"fault_reset\",\"diag_stream\"]";
   Serial.printf(
     "{\"v\":1,\"type\":\"DEVICE_READY\",\"seq\":%lu,\"t\":%lu,"
-    "\"fw\":\"glyphc3-2.0.0\",\"profile_id\":%d,\"state\":\"%s\","
+    "\"fw\":\"glyphc3-2.0.1-t1\",\"profile_id\":%d,\"state\":\"%s\","
     "\"device_id\":\"packpilot-glyph-c3-01\",\"board\":\"PCBCupid_GLYPH_C3\","
     "\"hardware_revision\":\"carrier_v1_breadboard_compat\","
     "\"protocol_version\":1,\"capabilities\":%s}\n",
@@ -288,25 +309,18 @@ void emitState() {
   }
 }
 
+// HB carries exactly the protocol v1 fields; the host rejects any other field.
+// gate_state reflects the operator's gate confirmations (there is no gate sensor).
 void emitHeartbeat() {
   devSeq++;
-  if (hasMeasuredHomeDrift) {
-    Serial.printf(
-      "{\"v\":1,\"type\":\"HB\",\"seq\":%lu,\"t\":%lu,\"state\":\"%s\","
-      "\"pocket\":%d,\"home_drift\":%d,\"uptime_s\":%lu,\"gate_state\":\"%s\","
-      "\"gate_confirmed_by\":\"operator\",\"in_flight\":%d}\n",
-      devSeq, millis(), stateToStr(state), currentPocket, measuredHomeDrift,
-      millis() / 1000UL, gateOpen ? "OPEN" : "CLOSED", inFlight
-    );
-  } else {
-    Serial.printf(
-      "{\"v\":1,\"type\":\"HB\",\"seq\":%lu,\"t\":%lu,\"state\":\"%s\","
-      "\"pocket\":%d,\"home_drift\":null,\"uptime_s\":%lu,\"gate_state\":\"%s\","
-      "\"gate_confirmed_by\":\"operator\",\"in_flight\":%d}\n",
-      devSeq, millis(), stateToStr(state), currentPocket,
-      millis() / 1000UL, gateOpen ? "OPEN" : "CLOSED", inFlight
-    );
-  }
+  Serial.printf(
+    "{\"v\":1,\"type\":\"HB\",\"seq\":%lu,\"t\":%lu,\"state\":\"%s\","
+    "\"pocket\":%d,\"home_drift\":%s,\"uptime_s\":%lu,\"gate_state\":\"%s\","
+    "\"in_flight\":%d}\n",
+    devSeq, millis(), stateToStr(state), currentPocket,
+    homeDriftDetected ? "true" : "false",
+    millis() / 1000UL, gateOpen ? "OPEN" : "CLOSED", inFlight
+  );
 }
 
 void emitSensorRaw() {
@@ -822,8 +836,15 @@ void handleCommand(const char* line) {
   }
 
   if (strcmp(type, "HELLO") == 0) {
-    sendAck(cmdSeq, true);
+    // DEVICE_READY goes out before the ACK. The host accepts the handshake
+    // only if DEVICE_READY has been received by the time it sees the ACK
+    // (it waits ~20 ms after the ACK). DEVICE_READY is ~290 bytes, and
+    // pyserial on Windows returns at most 256 bytes per read, then waits up
+    // to its 100 ms timeout for more. Sent after the ACK, the tail of
+    // DEVICE_READY lands too late and the connect fails. Sent first, it is
+    // parsed before the ACK on every read pattern.
     emitDeviceReady();
+    sendAck(cmdSeq, true);
   }
   else if (strcmp(type, "DIAG_STREAM") == 0) {
     bool on = false;
