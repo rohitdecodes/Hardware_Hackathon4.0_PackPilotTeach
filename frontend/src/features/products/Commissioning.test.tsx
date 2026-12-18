@@ -150,3 +150,10 @@ describe('READY gate and source', () => {
     expect(screen.getByText(/isolate power using the hardware team's approved procedure/i)).toBeInTheDocument()
   })
 })
+
+test('a STALE profile explains why it needs commissioning again', () => {
+  setup(mkProduct({ steps_per_rev: 2050, superseded_commissioning: { profile_version: 4, commissioned_by: 'tech-a', changed: ['steps_per_rev'] } },
+    { calibration_status: 'STALE', profile_version: 5 }))
+  expect(screen.getByText(/STALE — re-commissioning required\./).closest('p')).toHaveTextContent(
+    'Calibration-affecting values changed after v4 was commissioned by tech-a (steps_per_rev). v5 cannot run hardware until it is commissioned again.')
+})

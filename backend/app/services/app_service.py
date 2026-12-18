@@ -539,6 +539,16 @@ class PackPilotService:
                 raise RuntimeError("not_homed")
             lot, target, pid = b.lot_number, b.target, b.product_id
             snap = json.loads(b.profile_snapshot or "{}")
+            if self.source == "hardware":
+                # A draft keeps the snapshot it was created with; it may only start while that
+                # exact version is still the commissioned (READY) one. A STALE / re-versioned
+                # profile needs a new batch, never the superseded READY.
+                p = s.get(Product, pid)
+                status = p.calibration_status if p else "MISSING"
+                if status != "READY":
+                    raise ValueError(f"hardware_profile_not_ready:{status}")
+                if p.profile_version != snap.get("profile_version"):
+                    raise ValueError(f"profile_changed_since_batch_created:v{snap.get('profile_version')}:v{p.profile_version}")
             b.result = "RUNNING"
             b.started_at = _now()
             s.commit()

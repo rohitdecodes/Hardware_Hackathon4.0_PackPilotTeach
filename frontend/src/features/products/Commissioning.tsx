@@ -175,6 +175,7 @@ export function Commissioning({ product, pending, runAction, onSaveProfile, onCo
           {sortMissing.length > 0 && <> · Missing servo: {sortMissing.join(', ')}</>}
         </p>
 
+        {product.calibration_status === 'STALE' && <StaleNote profile={product.profile} version={v} />}
         <div className="mt-3 grid gap-2 lg:grid-cols-2">
           {source === 'simulator' && (
             <p className="flex items-start gap-2 rounded-control border border-sim/40 bg-sim-soft px-3 py-2 text-helper text-ink">
@@ -261,6 +262,17 @@ export function Commissioning({ product, pending, runAction, onSaveProfile, onCo
         </div>
       </section>
     </Disclosure>
+  )
+}
+
+/** STALE: a READY profile was changed; shows the superseded commissioning record the server kept. */
+function StaleNote({ profile, version }: { profile: Record<string, unknown>; version: number }) {
+  const sup = (profile.superseded_commissioning ?? {}) as { profile_version?: number; commissioned_by?: string; changed?: string[] }
+  return (
+    <p role="status" className="mt-3 rounded-control border border-warn bg-warn-soft px-3 py-2 text-helper text-ink">
+      <strong>STALE — re-commissioning required.</strong> Calibration-affecting values changed after v{sup.profile_version ?? '?'} was commissioned
+      {sup.commissioned_by ? ` by ${sup.commissioned_by}` : ''}{sup.changed?.length ? ` (${sup.changed.join(', ')})` : ''}. v{version} cannot run hardware until it is commissioned again.
+    </p>
   )
 }
 

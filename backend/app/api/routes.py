@@ -145,13 +145,11 @@ def update_product(req: Request, product_id: int, body: ProductUpdate):
             p.name = body.name
         if body.sku is not None:
             p.sku = body.sku
-        if body.ring_id is not None:
-            p.ring_id = body.ring_id
         if body.active is not None:
             p.active = body.active
-        if body.profile is not None:
-            p.profile_json = json.dumps(body.profile)
-            p.profile_version += 1
+        # New version on every profile save; READY never survives a calibration-affecting change.
+        from app.services.profile_versioning import apply_profile_update
+        apply_profile_update(p, profile=body.profile, ring_id=body.ring_id)
         db.commit()
         db.refresh(p)
         from app.services.app_service import product_dict

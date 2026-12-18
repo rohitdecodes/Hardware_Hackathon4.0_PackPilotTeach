@@ -205,6 +205,14 @@ Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3
 - System font stack (Segoe UI / Cascadia Mono); no font dependency added.
 - Visual QA via a dependency-free headless-Chrome CDP script kept outside the repo; no Playwright added.
 
+## Release hardening (Block 5, approved; before U8)
+- [x] H1 — READY never survives a calibration-affecting profile edit — **implemented; awaiting review**
+  - [x] `profile_versioning.apply_profile_update` (used by `PUT /api/products/{id}`): every profile save is still a new version; on a READY profile, any change to a calibration-affecting key (every key except product identity / run limits / commissioning metadata — unknown keys count as calibration, fail safe) or to `ring_id` sets `calibration_status = STALE`, removes the commissioning record from the new version and keeps it as `superseded_commissioning` (previous version, technician, evidence, time, changed keys). Identical re-saves and identity / run-limit edits keep READY; non-READY statuses are unchanged
+  - [x] `begin` (hardware): requires the product to be READY now and still on the version the draft captured (`hardware_profile_not_ready:<STATUS>`, `profile_changed_since_batch_created:vA:vB`), so a draft made before the edit cannot run on a superseded READY. Batches keep their exact snapshot + hash
+  - [x] Commissioning shows "STALE — re-commissioning required" with the superseded version, technician and changed keys
+  - [x] Tests: `tests/test_profile_versioning.py` (12; 9 fail on the previous backend), `Commissioning.test.tsx` (+1)
+  - Found while testing (not changed, pre-existing): with the fake-serial hardware transport a batch stays DRAINING after the final exit (3 inspected / 3 exited / 0 in flight; never PASS). The existing `test_hardware_batch_passes_with_source_hardware` only asserts counts, so it does not catch this; the simulator path completes. To investigate in U8
+
 ## Functional bug backlog — tracked separately, NOT changed during the visual redesign
 Each fix needs its own scoped commit with tests. F1, F2, F4, F5, F6 are approved and scheduled above; F3 and F7 still need a decision.
 - F1 (fixed, F1 commit): after completion, Run Batch stays on DRAINING/UNRESOLVED and Create stays disabled until reload (`refresh()` never clears `batch` when the snapshot has no batch).
