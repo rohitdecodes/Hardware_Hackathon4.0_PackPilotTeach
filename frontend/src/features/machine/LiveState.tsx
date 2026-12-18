@@ -14,6 +14,7 @@ import { KIND_LABEL, pocketStates, type PocketState } from '../../lib/pocketCycl
 import { reasonLabel, servoStateLabel } from '../../lib/labels'
 import { deviceUptime, eventLabel, eventSummary } from '../../lib/eventSummary'
 import { PocketList, PocketWheel, WheelLegend, type WheelMode } from './PocketWheel'
+import { liveDeviceItems } from '../../lib/batchItems'
 
 type DeviceEvent = { event_type: string; payload: Record<string, unknown> }
 
@@ -35,7 +36,9 @@ function breakable(state: string) {
 export function LiveState({ snapshot, events }: Props) {
   const connected = Boolean(snapshot?.connected)
   const mode: WheelMode = !connected ? 'offline' : snapshot?.heartbeat_healthy === false ? 'stale' : 'live'
-  const states = useMemo(() => pocketStates(snapshot?.items), [snapshot?.items])
+  // U3a: a CREATED batch has not started; the device's items still belong to the previous batch.
+  const items = useMemo(() => liveDeviceItems(snapshot), [snapshot])
+  const states = useMemo(() => pocketStates(items), [items])
   const [selected, setSelected] = useState<number | null>(null)
   const current = connected ? (snapshot?.pocket ?? null) : null
   const state = snapshot?.state ?? 'DISCONNECTED'

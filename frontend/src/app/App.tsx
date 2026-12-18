@@ -25,6 +25,9 @@ const NAV: { id: Page; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'batches', label: 'Recent Batches', icon: History },
 ]
 
+/** U3a: persisted item cycles of one batch (scoped by batch id). Module-level so its identity is stable. */
+const loadBatchItems = (id: number) => api.batchEvents(id).then((r) => r.item_cycles ?? [])
+
 export function App() {
   const [page, setPage] = useState<Page>('overview')
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
@@ -311,7 +314,7 @@ export function App() {
           {page === 'run' && (
             <RunBatch snapshot={snapshot} products={products} batch={batch} setBatch={holdBatch}
               actions={{ create: api.createBatch, gateOpen: api.gateOpen, begin: api.begin, gateClosed: api.gateClosed, stop: api.stop }}
-              onHome={async () => { await api.home() }} onReset={api.reset} pending={pending} runAction={runAction}
+              onHome={async () => { await api.home() }} onReset={api.reset} loadItems={loadBatchItems} pending={pending} runAction={runAction}
               onSaveProfile={api.updateProfile} onCommission={api.commission} />
           )}
           {page === 'live' && <LiveState snapshot={snapshot} events={events} />}

@@ -111,7 +111,7 @@ describe('Run Batch', () => {
   test('no per-page source line or active-batch source label (the global mode strip covers it)', () => {
     const { container } = renderRun(batch())
     expect(container.textContent).not.toMatch(/Source:|HARDWARE|SIMULATOR/)
-    expect(screen.getByText('HW-0001')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'HW-0001' })).toBeInTheDocument()
   })
 
   test('hardware fault advice does not point to Simulator tools; no auto-restart kept', () => {

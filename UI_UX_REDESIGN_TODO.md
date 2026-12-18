@@ -91,8 +91,8 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] Unchanged: no auto-start / resume, Create stays disabled until "New batch setup", FAULT / PAUSED handling (F2), all callbacks and enable rules
   - [x] Tests: `app/batchReconcile.test.tsx` (App + fake backend + controllable WebSocket): completion via WebSocket, completion via post-action refresh, next batch set up + created and not overwritten, CONNECTION_LOST shown, FAULT left to the snapshot; 4 of 5 fail before the fix (the FAULT guard passes either way). `lib/batchReconcile.test.ts` (2). Frontend 75/75, lint / typecheck / build pass
   - [x] Live check (simulator, sort_mixed target 10, fresh DB): before = DRAINING, 9 exited, 1 in flight, Create disabled; after = PASS, COMPLETED · REJECTS_PRESENT, 10/10, "New batch setup" → next batch CREATED; DB matches
-  - Note for U3a (not changed): the Run Batch item table shows `snapshot.items`, so a newly created batch still lists the previous batch's items until the next BATCH_START
-- [x] F2 — fault recovery, reset and re-homing (Block 2) — **implemented (A, B, C, D simulator-only, E); awaiting review**
+  - Note for U3a: the Run Batch item table showed `snapshot.items`, so a newly created batch listed the previous batch's items — fixed in U3a
+- [x] F2 — fault recovery, reset and re-homing (Block 2) — **approved (`8c361a8`); hardware Reset stays unavailable until firmware support and physical safety verification are complete**
   - [x] Investigated (simulator repro against the real backend + code / protocol / firmware review):
     - F2-1 FAULT batch orphaned: `disconnect()` resolves RUNNING / GATE_CLOSE_REQUIRED / DRAINING / PAUSED to CONNECTION_LOST but not FAULT, so a FAULT batch stays in the snapshot's active set forever. After reconnect the device is READY, `RESET_FAULT` returns 409 `invalid_state:READY`, and the batch can never be resolved. The backend still allows a new batch (no guard); the frontend re-adopts the FAULT batch from every snapshot, undoing "New batch setup"
     - F2-2 ABORTED persistence: Safe stop and Reset write `result = ABORTED` only. Execution stays UNRESOLVED (stop, paused reset) or FAULTED (fault reset); Reset also never sets `ended_at`
@@ -112,14 +112,17 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] Tests: backend `tests/test_fault_recovery.py` (17: disconnect FAULT / PAUSED / CREATED, orphaned-session batches, reset FAULT / PAUSED / no-fault, re-home after reset and reconnect, HOME refused in FAULT / faulted PAUSED, Safe stop + Home, stop never rewrites PASS, direct create / begin attempts, begin while disconnected, hardware reset refused, mirror and simulator contract); 13 fail on the pre-F2 backend (the 4 that pass guard preserved behaviour). Frontend: `faultRecovery.test.tsx` (6), sourceWording updated (1), batchReconcile F2 (1); all 8 fail on the pre-F2 Run Batch. Backend 120 passed + compileall; frontend 82/82, lint / typecheck / build; firmware host tests pass
   - [x] Live (simulator, sort_hard_fault, fresh DB): Home and Reset disabled until confirmed → Reset → ABORTED · FAULTED · NOT_EVALUATED · FEELER_UNSAFE, homed false, Start disabled → Home → New batch setup → next batch CREATED; DB matches
   - Hardware limitation (open): firmware has no protocol loop; RESET_FAULT / HOME / FAULT behaviour, safe reset preconditions and power isolation must be defined and bench-verified with the hardware team before a hardware reset control is enabled
-- [ ] U3a — Run Batch
-  - [ ] Page header: profile select + target input moved to header context area (same controls, same validation / disabled rules)
-  - [ ] Six-step stepper Select profile → Set target → Home wheel → Create batch → Confirm gate → Start batch; each step's done / current / blocked state + reason derived only from the existing booleans and machine state; the stepper is display-only, actions stay on the existing buttons
-  - [ ] Operator controls: large primary Start batch; Safe stop visually separate, red, label "Safe stop" (not "emergency"), same visibility / enable rule; Reset / New batch setup / fault guidance unchanged
-  - [ ] Gate attention bar (amber) with its confirm button inline — gate-open and gate-close texts and callbacks unchanged
-  - [ ] Compact wheel + batch performance panel; item table (item #, pocket P-label, classification, reason (friendly + code), route / servo (friendly + code), exit status); no invented timestamps; own horizontal scroll; row cards below 640 px
-  - [ ] Commissioning: `Disclosure` collapsed by default but kept mounted (unsaved inputs survive); header summary = real readiness (e.g. "SIMULATION_ONLY · N values not measured"); groups Motion / Sensors / Feeler / Servo / Validate & save; every field, check, save path and hardware readiness gate unchanged
-  - [ ] Remove per-page "Source:" line
+- [x] U3a — Run Batch (Block 3) — **implemented; awaiting review**
+  - [x] Page header: lot + profile description; profile select and target input in the header context (same aria-labels, validation, disabled-while-batch rule)
+  - [x] Six-step display-only stepper (`workflowSteps`): Select profile → Set target → Home wheel → Create batch → Confirm gate open → Start batch; done / current / blocked derived only from existing booleans (blocked reasons: no profile, invalid target, not connected, fault reset required); no buttons inside
+  - [x] Operator controls: Home / Create batch / Gate is open — confirm / New batch setup (same callbacks and enable rules); large primary "Start batch" with requirements stated beside it; separate red "Safe stop" (same visibility: RUNNING / GATE_CLOSE_REQUIRED; placeholder note otherwise); FaultRecovery, status messages and "Reset the fault before homing." unchanged in text and logic
+  - [x] Amber gate-close attention bar with inline "Gate is closed — confirm" (texts and callback unchanged)
+  - [x] Compact display-only pocket wheel (current pocket only while live) + batch panel (exit progress bar with in-flight, the 8 existing counters, Execution / Quality line); item table (item #, P-label, classification, reason friendly + code, route + servo friendly + code, exit) with no timestamps, own horizontal scroll, row cards below 640 px
+  - [x] **Item scoping fix**: items are scoped to the displayed batch id (`lib/batchItems.ts`): device items only while the connected device runs this batch (RUNNING / GATE_CLOSE_REQUIRED / DRAINING / PAUSED / FAULT, same id); a CREATED batch shows none ("Items appear after the batch starts"); an ended batch shows the persisted `item_cycles` of its own id (existing `GET /api/batches/{id}/events`), and a late response for another id is discarded. Live State also hides device items while the snapshot batch is CREATED
+  - [x] Commissioning in a `Disclosure` (collapsed, kept mounted; unsaved inputs survive) with real readiness summary ("SIMULATION_ONLY · Sorting NOT_MEASURED · N motion/sensor + M servo items missing"); fieldsets Motion / Sensors / Feeler / Servo (Y-diverter) / Validate & save; all 11 Teach steps, 12 fields, labels, placeholders, `buildProfile`, Save and Mark READY rules unchanged
+  - [x] Per-page "Source:" line — already removed (F4)
+  - [x] Tests: `RunBatch.u3a.test.tsx` (15: scoping CREATED / live / stored / late response / cards / Live State, stepper, Start / Safe stop / gate bar, commissioning disclosure); the 6 scoping tests fail on the pre-U3a code. `sourceWording` lot lookup now targets the batch heading (lot also appears in the header). Frontend 97/97 (twice), lint / typecheck / build; backend 120 passed
+  - [x] Live (simulator, fresh DB): normal t3, sort_mixed t10 (7 PASS / 3 REJECT, COMPLETED · REJECTS_PRESENT), next batch CREATED shows no previous items, hard fault recovery panel; 390 / 768 / 1024 / 1366 / 1440 screenshots
 - [ ] U4 — Recent Batches + batch detail in the new style (filters, badges, structured timeline, exports; legacy `NOT_RECORDED` / `NOT_EVALUATED` kept; timestamps raw until F7)
 - [ ] U5 — Commissioning polish (units, measured vs NOT_MEASURED tags) on top of U3a structure
 - [ ] U6 — Analytics block + simulator-tool labelling (Purge / Reset fault wording unchanged)
@@ -147,7 +150,7 @@ API endpoints and request / response shapes; WebSocket handling and reconnect; A
 4. F1 and F2 — separate functional commits with regression tests before U3a is accepted; safety and no-auto-resume rules preserved.
 5. Reference PNGs — committed separately under `design-references/`, excluded from the frontend build.
 
-Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b ✓ → F1 ✓ → F2 ✓ → U3a → U4 → U5 → U6 → U7 → U8 (stop for review after each).
+Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b ✓ → F1 ✓ → F2 ✓ → U3a ✓ → U4 → U5 → U6 → U7 → U8 (stop for review after each).
 
 ## Decisions (U2-R0, approved)
 1. Single global mode strip — yes (header tag removed in U2-R1; per-page "Source:" lines removed in U3a/U3b).
@@ -179,6 +182,7 @@ Each fix needs its own scoped commit with tests. F1, F2, F4, F5, F6 are approved
 - F7 (found in U2): batch timestamps are stored UTC but returned without an offset (SQLite drops tzinfo), so `new Date()` would shift them to local time. UI shows the raw stored value (`YYYY-MM-DD HH:MM:SS`) without conversion.
 
 ## Non-visual changes made (for diff review)
+- U3a: Run Batch gains optional `loadItems(batchId)` prop (App passes `api.batchEvents(id).item_cycles`, existing endpoint) and scopes displayed items to the batch id; Live State ignores device items while the snapshot batch is CREATED. No backend / API change.
 - U1: header device line shows `Port —` instead of a blank when the simulator reports no port (`??` → `||` on display string only).
 - F2: backend reset / stop / disconnect / connect / begin / create / home rules, simulator HOME and RESET_FAULT, host mirror FAULT_RESET, protocol doc recovery contract; Run Batch fault recovery + `onReset` prop (App passes `api.reset`).
 - F1: App batch reconciliation (`holdBatch` / `reconcileBatch`), `api.batch(id)`.
