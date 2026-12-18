@@ -196,7 +196,7 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
       {displayed && <LiveProgress batch={displayed} snapshot={snapshot} loadItems={loadItems} />}
 
       {onSaveProfile && onCommission && (
-        <Commissioning product={product} pending={pending}
+        <Commissioning product={product} pending={pending} source={connected ? snapshot?.source : null}
           runAction={runAction} onSaveProfile={onSaveProfile} onCommission={onCommission} />
       )}
     </div>

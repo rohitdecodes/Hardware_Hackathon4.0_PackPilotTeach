@@ -135,7 +135,17 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] Tests: `RecentBatches.test.tsx` (13: sort, filters, legacy values, stored timestamps / profile version, cards, empty state, detail + timeline + event log, faults, legacy detail, exports + certificate, stale response, close)
   - [x] Analytics line kept as-is (U6 scope)
   - Observation (not changed): a batch's stored `scenario` is the create-request value (default `normal`), not the simulator's connect-time scenario, so a sort_mixed run is recorded as `normal`; shown verbatim
-- [ ] U5 — Commissioning polish (units, measured vs NOT_MEASURED tags) on top of U3a structure
+- [x] U5 — Commissioning polish (Block 4) — **implemented; awaiting review**
+  - [x] Every field: readable name + unit (steps, ms, µs, Hz, pockets) + one-line help taken from the Phase 2 / 3 plans; key kept as accessible name (aria-label), shown in mono; placeholder "NOT MEASURED"; no default or example values
+  - [x] Per-field tag: MEASURED (value saved in the current profile version), NOT MEASURED (empty), UNSAVED (changed here, incl. clearing a saved value); explanatory note that MEASURED is the technician's entry and cannot be verified physically by the software; "N unsaved changes" status by the save button
+  - [x] Section navigation chips (Motion / Sensors / Feeler / Servo / Validate & save) with saved-value counts; "n of m values measured in vN" per section
+  - [x] Validation messages: display-only mirror of `profile_readiness.py` (steps_per_rev > 0, IR2 max > min, exit_timeout_ms > 0, max_empty_run ≥ 1; servo PASS / REJECT / settle > 0 and PASS ≠ REJECT only when sorting is enabled); `aria-invalid` + described-by; never blocks Save; no rules invented for fields the server does not check
+  - [x] IR1 / feeler active levels shown read-only with what the existing save path writes (active-high `true`) and their saved status
+  - [x] Validate & save: server readiness of the saved version (motion / sensors and sorting; status, missing, invalid verbatim); notes that Save creates v(n+1) and past batches keep their snapshot, that Mark READY is checked server-side on the saved version, and that sorting readiness is separate
+  - [x] Simulator connection note ("not hardware measurements") when the connected source is the simulator; safety note on isolating power per the hardware team's approved procedure
+  - [x] Unchanged: field keys, `buildProfile`, Save / Mark READY callbacks and enable rules, technician / evidence / confirmation inputs, immutable version save, server validation and readiness gates, SET_PROFILE flow
+  - [x] Tests: `Commissioning.test.tsx` (13). Frontend 123/123, lint / typecheck / build; backend 120 passed + compileall
+  - Observation (not changed, backend): saving a new profile version keeps the existing `calibration_status`, so a READY profile edited and re-saved stays READY without re-commissioning; the commission endpoint does not check the connected source. Recommend reviewing both with the hardware team (backend change, needs approval)
 - [ ] U6 — Analytics block + simulator-tool labelling (Purge / Reset fault wording unchanged)
 - [ ] U7 — Responsive / accessibility / state polish (refinement plan §8 checklist; 390 / 768 / 1024 / 1366 / 1440)
 - [ ] U8 — Full regression (frontend + backend), before/after walkthrough, PR (no merge without approval)
@@ -161,7 +171,7 @@ API endpoints and request / response shapes; WebSocket handling and reconnect; A
 4. F1 and F2 — separate functional commits with regression tests before U3a is accepted; safety and no-auto-resume rules preserved.
 5. Reference PNGs — committed separately under `design-references/`, excluded from the frontend build.
 
-Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b ✓ → F1 ✓ → F2 ✓ → U3a ✓ → U4 ✓ → U5 → U6 → U7 → U8 (stop for review after each).
+Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b ✓ → F1 ✓ → F2 ✓ → U3a ✓ → U4 ✓ → U5 ✓ → U6 → U7 → U8 (stop for review after each).
 
 ## Decisions (U2-R0, approved)
 1. Single global mode strip — yes (header tag removed in U2-R1; per-page "Source:" lines removed in U3a/U3b).
@@ -193,6 +203,7 @@ Each fix needs its own scoped commit with tests. F1, F2, F4, F5, F6 are approved
 - F7 (found in U2): batch timestamps are stored UTC but returned without an offset (SQLite drops tzinfo), so `new Date()` would shift them to local time. UI shows the raw stored value (`YYYY-MM-DD HH:MM:SS`) without conversion.
 
 ## Non-visual changes made (for diff review)
+- U5: Commissioning gains optional `source` prop (Run Batch passes the connected device source, display only). No save / validation / API change.
 - U4: Recent Batches gains optional `products` prop (App passes the loaded products, for names only); export / certificate errors are caught and shown. No API change.
 - U3a: Run Batch gains optional `loadItems(batchId)` prop (App passes `api.batchEvents(id).item_cycles`, existing endpoint) and scopes displayed items to the batch id; Live State ignores device items while the snapshot batch is CREATED. No backend / API change.
 - U1: header device line shows `Port —` instead of a blank when the simulator reports no port (`??` → `||` on display string only).
