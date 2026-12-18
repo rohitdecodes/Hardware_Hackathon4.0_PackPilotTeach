@@ -12,7 +12,7 @@ import { Stepper, type Step } from '../../components/ui/Stepper'
 import { reasonLabel, servoStateLabel } from '../../lib/labels'
 import { pocketStates, type ItemCycle } from '../../lib/pocketCycles'
 import { itemSourceFor, type ItemSource } from '../../lib/batchItems'
-import { PocketWheel, type WheelMode } from '../machine/PocketWheel'
+import { breakable, PocketWheel, type WheelMode } from '../machine/PocketWheel'
 
 export interface RunActions {
   create: (productId: number, target: number) => Promise<Batch>
@@ -82,8 +82,13 @@ export function workflowSteps(w: WorkflowInput): Step[] {
 }
 
 export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome, pending, runAction, onSaveProfile, onCommission, onReset, loadItems }: Props) {
-  const [productId, setProductId] = useState<number>(1)
-  const [target, setTarget] = useState<string>('5')
+  const [draftProductId, setProductId] = useState<number>(1)
+  const [draftTarget, setTarget] = useState<string>('5')
+  // U8: while a batch is held, its own product and target are shown (fields are disabled).
+  // The draft values are local state and reset when the page remounts (e.g. after visiting
+  // Live State mid-run), so they must never describe an existing batch.
+  const productId = batch ? batch.product_id : draftProductId
+  const target = batch ? String(batch.target) : draftTarget
   const targetNum = Number(target)
   const targetValid = Number.isInteger(targetNum) && targetNum > 0 && targetNum <= 10000
   const connected = Boolean(snapshot?.connected)
@@ -251,7 +256,7 @@ function LiveProgress({ batch, snapshot, loadItems }: { batch: Batch; snapshot: 
         <PocketWheel compact states={pocketStates(items)} current={live ? (snapshot?.pocket ?? null) : null} mode={mode}
           centre={<>
             <span className="text-meta text-ink-2">Batch</span>
-            <span className="text-[13px] leading-tight font-bold text-ink [overflow-wrap:anywhere]">{batch.result}</span>
+            <span className="text-[13px] leading-tight font-bold text-ink [overflow-wrap:anywhere]">{breakable(batch.result)}</span>
           </>} />
         <p className="mt-3 text-meta text-ink-2">✓ PASS · ✕ REJECT · ? UNKNOWN · … awaiting classification · solid ring = exit detected, dashed = no exit yet.</p>
       </Panel>

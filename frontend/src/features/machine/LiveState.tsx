@@ -13,7 +13,7 @@ import { pocketLabel } from '../../lib/pocket'
 import { KIND_LABEL, pocketStates, type PocketState } from '../../lib/pocketCycles'
 import { reasonLabel, servoStateLabel } from '../../lib/labels'
 import { deviceUptime, eventLabel, eventSummary } from '../../lib/eventSummary'
-import { PocketList, PocketWheel, WheelLegend, type WheelMode } from './PocketWheel'
+import { breakable, PocketList, PocketWheel, WheelLegend, type WheelMode } from './PocketWheel'
 import { liveDeviceItems } from '../../lib/batchItems'
 
 type DeviceEvent = { event_type: string; payload: Record<string, unknown> }
@@ -27,11 +27,6 @@ interface Props {
 const SENSORS = [['ir1', 'IR1 (inspect)'], ['ir2', 'IR2 (exit)'], ['home', 'Home switch'], ['feeler', 'Feeler']] as const
 
 const latest = (events: DeviceEvent[], type: string) => [...events].reverse().find((e) => e.event_type === type)
-
-/** Machine-state words stay verbatim; allow line breaks after underscores so long states fit the hub. */
-function breakable(state: string) {
-  return state.split('_').flatMap((part, i, all) => (i < all.length - 1 ? [part, '_', <wbr key={i} />] : [part]))
-}
 
 export function LiveState({ snapshot, events }: Props) {
   const connected = Boolean(snapshot?.connected)

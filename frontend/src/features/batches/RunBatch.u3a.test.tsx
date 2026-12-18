@@ -195,3 +195,34 @@ describe('commissioning disclosure', () => {
     expect(screen.getByRole('button', { name: 'Mark READY (commission)' })).toBeEnabled()
   })
 })
+
+describe('U8: a held batch is described by its own values', () => {
+  test('after a remount the disabled fields and step 02 show the batch target and product, not the draft defaults', () => {
+    const other: Product = { ...product, id: 7, name: 'M4 washer', sku: 'M4' }
+    const b = mkBatch({ product_id: 7, target: 10, result: 'GATE_CLOSE_REQUIRED', gate_open_confirmed_at: 'x' })
+    renderRun({ batch: b, products: [product, other], snapshot: snap({ state: 'GATE_CLOSE_REQUIRED', batch: b }) })
+    const input = screen.getByRole('spinbutton', { name: 'Items to process' })
+    expect(input).toHaveValue(10)
+    expect(input).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: 'Product' })).toHaveValue('7')
+    expect(document.body).toHaveTextContent('10 items')
+    expect(document.body).not.toHaveTextContent('5 items')
+    expect(document.body).toHaveTextContent('M4 washer')
+  })
+
+  test('the wheel centre may break a long state only after an underscore', () => {
+    const b = mkBatch({ target: 10, result: 'GATE_CLOSE_REQUIRED', gate_open_confirmed_at: 'x' })
+    renderRun({ batch: b, snapshot: snap({ state: 'GATE_CLOSE_REQUIRED', batch: b }) })
+    const wheel = screen.getByRole('region', { name: 'Batch pocket wheel' })
+    const centre = within(wheel).getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === 'GATE_CLOSE_REQUIRED')
+    expect(centre.querySelectorAll('wbr')).toHaveLength(2)
+  })
+
+  test('without a batch the draft target is editable', () => {
+    renderRun()
+    const input = screen.getByRole('spinbutton', { name: 'Items to process' })
+    expect(input).toBeEnabled()
+    fireEvent.change(input, { target: { value: '12' } })
+    expect(input).toHaveValue(12)
+  })
+})

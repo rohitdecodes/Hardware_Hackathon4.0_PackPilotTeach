@@ -58,6 +58,11 @@ export function nodeDescription(s: PocketState, isCurrent: boolean) {
   return parts.join(', ')
 }
 
+/** Machine-state words stay verbatim; allow line breaks only after underscores so long states fit the hub (never mid-word). */
+export function breakable(state: string) {
+  return state.split('_').flatMap((part, i, all) => (i < all.length - 1 ? [part, '_', <wbr key={i} />] : [part]))
+}
+
 export function PocketWheel({ states, current, mode, animate = false, compact = false, selected = null, onSelect, centre, className = '' }: Props) {
   const interactive = Boolean(onSelect) && !compact
   const showPosition = mode !== 'offline' && current != null && current >= 0 && current < 8
