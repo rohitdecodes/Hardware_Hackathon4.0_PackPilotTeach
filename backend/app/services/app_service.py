@@ -397,11 +397,22 @@ class PackPilotService:
         await self._broadcast_state()
         return self.snapshot()
 
-    async def _send(self, cmd, batch_id: int | None = None):
+    async def _send(self, cmd, batch_id: int | None = None, on_ack=None):
+        """Send a command and process the events that arrived with its ACK.
+
+        `on_ack` records what the accepted command means for the host record
+        (e.g. the operator's gate-close confirmation). It runs after a positive
+        ACK and before those events, matching the wire order: a device (or the
+        fake-serial device) may report DRAIN_FINAL_ITEM … BATCH_PASS together
+        with the ACK, and they must be judged with the confirmation already
+        recorded, and must not be overwritten afterwards (U8).
+        """
         if not self.transport:
             raise RuntimeError("not_connected")
         ack, events = await self.transport.send(cmd)
         if ack.ok:
+            if on_ack is not None:
+                on_ack()
             self._process_events(events, batch_id=batch_id)
             await self._broadcast_events(events)
             await self._broadcast_state()
@@ -615,14 +626,18 @@ class PackPilotService:
             if b is None:
                 raise LookupError("batch_not_found")
             lot = b.lot_number
-        ack, _ = await self._send(GateClosedConfirmCommand(seq=self._seq(), batch=lot), batch_id=batch_id)
+
+        def record_gate_closed() -> None:
+            with self.Session() as s:
+                b = s.get(Batch, batch_id)
+                b.gate_closed_confirmed_at = _now()  # type: ignore[union-attr]
+                b.result = "DRAINING"  # type: ignore[union-attr]
+                s.commit()
+
+        ack, _ = await self._send(GateClosedConfirmCommand(seq=self._seq(), batch=lot), batch_id=batch_id,
+                                  on_ack=record_gate_closed)
         if not ack.ok:
             raise RuntimeError(ack.err or "gate_closed_rejected")
-        with self.Session() as s:
-            b = s.get(Batch, batch_id)
-            b.gate_closed_confirmed_at = _now()  # type: ignore[union-attr]
-            b.result = "DRAINING"
-            s.commit()
         self._start_driver(batch_id)
         await self._broadcast_state()
         return self.get_batch(batch_id)
