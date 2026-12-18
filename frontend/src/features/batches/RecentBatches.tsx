@@ -11,6 +11,7 @@ import { Button } from '../../components/ui/Button'
 import { EmptyState, PageHeader, Panel } from '../../components/ui/Panel'
 import { KeyValueGrid } from '../../components/ui/KeyValueGrid'
 import { Disclosure } from '../../components/ui/Disclosure'
+import { AnalyticsPanel } from './AnalyticsPanel'
 
 /** Legacy records (before Phase 3 sorting) have no counts / execution status: shown verbatim, never as 0. */
 const NOT_RECORDED = 'NOT_RECORDED'
@@ -54,10 +55,8 @@ export function RecentBatches({ batches, products = [] }: { batches: Batch[]; pr
   const [loadingId, setLoadingId] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [filters, setFilters] = useState<BatchFilters>(NO_FILTERS)
-  const [analytics, setAnalytics] = useState<Record<string, unknown> | null>(null)
   const requested = useRef<number | null>(null)
   const detailRef = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { void api.analytics().then(setAnalytics).catch(() => setAnalytics(null)) }, [])
   const shown = useMemo(() => filterBatches(batches, filters), [batches, filters])
   const filtered = filters.query !== '' || filters.source !== '' || filters.execution !== '' || filters.quality !== ''
   const productName = (id: number) => products.find((p) => p.id === id)?.name
@@ -84,14 +83,7 @@ export function RecentBatches({ batches, products = [] }: { batches: Batch[]; pr
   return (
     <div>
       <PageHeader title="Recent Batches" description="Stored batch records, newest first. Select a lot for its record, item timeline and exports." />
-      {analytics && (
-        <p className="mb-4 rounded-panel border border-line bg-surface p-3 text-helper text-ink-2 shadow-panel" aria-label="Analytics summary">
-          Analytics (persisted records only): inspected {String(analytics.inspected)} · exits {String(analytics.exits)} ·
-          PASS {String(analytics.pass_count)} · REJECT {String(analytics.reject_count)} ·
-          yield {(Number(analytics.yield) * 100).toFixed(1)}% · reject rate {(Number(analytics.reject_rate) * 100).toFixed(1)}% ·
-          faults {String(analytics.fault_count)} · reject reasons {JSON.stringify(analytics.reject_reasons)}
-        </p>
-      )}
+      <AnalyticsPanel refreshKey={batches.map((b) => `${b.id}:${b.result}`).join(',')} />
       {error && <p role="alert" className="mb-4 rounded-panel border border-bad bg-bad-soft px-4 py-3 font-semibold text-bad">{error}</p>}
 
       <Panel title="Batch records" bodyClassName="p-0"

@@ -123,7 +123,7 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] Per-page "Source:" line — already removed (F4)
   - [x] Tests: `RunBatch.u3a.test.tsx` (15: scoping CREATED / live / stored / late response / cards / Live State, stepper, Start / Safe stop / gate bar, commissioning disclosure); the 6 scoping tests fail on the pre-U3a code. `sourceWording` lot lookup now targets the batch heading (lot also appears in the header). Frontend 97/97 (twice), lint / typecheck / build; backend 120 passed
   - [x] Live (simulator, fresh DB): normal t3, sort_mixed t10 (7 PASS / 3 REJECT, COMPLETED · REJECTS_PRESENT), next batch CREATED shows no previous items, hard fault recovery panel; 390 / 768 / 1024 / 1366 / 1440 screenshots
-- [x] U4 — Recent Batches + batch detail (Block 4) — **implemented; awaiting review**
+- [x] U4 — Recent Batches + batch detail (Block 4) — **approved (`2420839`)**
   - [x] Page header + "Batch records" panel with "Showing N of M"; filter bar: lot search (new, client-side), Source / Execution / Quality (same aria-labels and options), Sort (Newest / Oldest / Lot A–Z / Most inspected / Most REJECT), Clear filters (keeps sort); "No matching batches" vs "No batches yet" empty states (existing wording kept)
   - [x] Table (≥ 1024 px, own horizontal scroll, sticky lot column): lot + stored start time, product name · batch profile version (from the batch's own snapshot, not the current product), source, target / inspected / exits / PASS / REJECT (right-aligned), execution / quality / result badges, scenario; selected row highlighted. Row cards below 1024 px
   - [x] Legacy records: missing counts / execution shown verbatim `NOT_RECORDED`, missing quality `NOT_EVALUATED` (never 0, never a badge); `NOT_RECORDED` sorts last for "Most REJECT"
@@ -135,7 +135,7 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] Tests: `RecentBatches.test.tsx` (13: sort, filters, legacy values, stored timestamps / profile version, cards, empty state, detail + timeline + event log, faults, legacy detail, exports + certificate, stale response, close)
   - [x] Analytics line kept as-is (U6 scope)
   - Observation (not changed): a batch's stored `scenario` is the create-request value (default `normal`), not the simulator's connect-time scenario, so a sort_mixed run is recorded as `normal`; shown verbatim
-- [x] U5 — Commissioning polish (Block 4) — **implemented; awaiting review**
+- [x] U5 — Commissioning polish (Block 4) — **approved (`5e44565`)**
   - [x] Every field: readable name + unit (steps, ms, µs, Hz, pockets) + one-line help taken from the Phase 2 / 3 plans; key kept as accessible name (aria-label), shown in mono; placeholder "NOT MEASURED"; no default or example values
   - [x] Per-field tag: MEASURED (value saved in the current profile version), NOT MEASURED (empty), UNSAVED (changed here, incl. clearing a saved value); explanatory note that MEASURED is the technician's entry and cannot be verified physically by the software; "N unsaved changes" status by the save button
   - [x] Section navigation chips (Motion / Sensors / Feeler / Servo / Validate & save) with saved-value counts; "n of m values measured in vN" per section
@@ -146,7 +146,14 @@ Every chunk: implement → lint/typecheck/tests/build → before/after screensho
   - [x] Unchanged: field keys, `buildProfile`, Save / Mark READY callbacks and enable rules, technician / evidence / confirmation inputs, immutable version save, server validation and readiness gates, SET_PROFILE flow
   - [x] Tests: `Commissioning.test.tsx` (13). Frontend 123/123, lint / typecheck / build; backend 120 passed + compileall
   - Observation (not changed, backend): saving a new profile version keeps the existing `calibration_status`, so a READY profile edited and re-saved stays READY without re-commissioning; the commission endpoint does not check the connected source. Recommend reviewing both with the hardware team (backend change, needs approval)
-- [ ] U6 — Analytics block + simulator-tool labelling (Purge / Reset fault wording unchanged)
+- [x] U6 — Analytics + simulator-tool labelling (Block 5) — **implemented; awaiting review**
+  - [x] Analytics panel on Recent Batches (replaces the one-line summary; same `/api/analytics` endpoint, no client recalculation except bar widths): batch records + completed, inspected, exits (+ backend throughput per minute of run time), PASS / REJECT (route commanded), yield and reject rate with their definitions, faults
+  - [x] Honest scope: "computed by the backend from stored batch records only, all sources combined"; record count per source; simulator note ("not hardware or sorting evidence") whenever simulator records are included; yield / reject rate stated as route-commanded, not destination-confirmed; faulted / aborted batches included
+  - [x] Charts (CSS only, no library): item classifications by pocket (P1–P8 stacked PASS / REJECT / UNKNOWN on one shared scale, status colours + glyph legend, text alternative, table view in a disclosure); REJECT reasons and faults by code as labelled bars (friendly label + code + count)
+  - [x] Loading, unavailable and no-records states; re-read when the batch list changes
+  - [x] Simulator tools: violet border + "SIMULATOR ONLY — acts on the simulated device" label + one-line description; Reset fault / Purge / Fault scenario wording and behaviour unchanged
+  - [x] Tests: `AnalyticsPanel.test.tsx` (7), `app/simulatorTools.test.tsx` (1)
+  - Not changed (backend): printable certificate HTML styling (`reports.py`) — left as-is to keep U6 frontend-only
 - [ ] U7 — Responsive / accessibility / state polish (refinement plan §8 checklist; 390 / 768 / 1024 / 1366 / 1440)
 - [ ] U8 — Full regression (frontend + backend), before/after walkthrough, PR (no merge without approval)
 
@@ -171,7 +178,7 @@ API endpoints and request / response shapes; WebSocket handling and reconnect; A
 4. F1 and F2 — separate functional commits with regression tests before U3a is accepted; safety and no-auto-resume rules preserved.
 5. Reference PNGs — committed separately under `design-references/`, excluded from the frontend build.
 
-Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b ✓ → F1 ✓ → F2 ✓ → U3a ✓ → U4 ✓ → U5 ✓ → U6 → U7 → U8 (stop for review after each).
+Execution order: U2-R2 ✓ → F5 ✓ → F4 ✓ → U2-R3 ✓ → F6 ✓ → U3b ✓ → F1 ✓ → F2 ✓ → U3a ✓ → U4 ✓ → U5 ✓ → U6 ✓ → U7 → U8 (stop for review after each).
 
 ## Decisions (U2-R0, approved)
 1. Single global mode strip — yes (header tag removed in U2-R1; per-page "Source:" lines removed in U3a/U3b).
@@ -203,6 +210,7 @@ Each fix needs its own scoped commit with tests. F1, F2, F4, F5, F6 are approved
 - F7 (found in U2): batch timestamps are stored UTC but returned without an offset (SQLite drops tzinfo), so `new Date()` would shift them to local time. UI shows the raw stored value (`YYYY-MM-DD HH:MM:SS`) without conversion.
 
 ## Non-visual changes made (for diff review)
+- U6: Recent Batches analytics moved into `AnalyticsPanel` (same endpoint; re-read when the batch list changes instead of once on mount).
 - U5: Commissioning gains optional `source` prop (Run Batch passes the connected device source, display only). No save / validation / API change.
 - U4: Recent Batches gains optional `products` prop (App passes the loaded products, for names only); export / certificate errors are caught and shown. No API change.
 - U3a: Run Batch gains optional `loadItems(batchId)` prop (App passes `api.batchEvents(id).item_cycles`, existing endpoint) and scopes displayed items to the batch id; Live State ignores device items while the snapshot batch is CREATED. No backend / API change.

@@ -186,7 +186,10 @@ export function App() {
               <ChevronDown size={14} aria-hidden className={`ml-auto transition-transform ${toolsOpen ? 'rotate-180' : ''}`} />
             </button>
             {toolsOpen && (
-              <div className="mt-2 rounded-panel border border-shell-line bg-shell-2 p-3 text-body" aria-label="Simulator tools">
+              <div className="mt-2 rounded-panel border border-sim/60 bg-shell-2 p-3 text-body" role="group" aria-label="Simulator tools">
+                <p className="mb-3 flex items-center gap-1.5 text-meta font-bold tracking-wide text-[#bdb4fe]">
+                  <span aria-hidden className="size-2 rounded-full bg-[#9e77ed]" /> SIMULATOR ONLY — acts on the simulated device
+                </p>
                 <label className="block text-meta font-medium text-shell-ink">Fault scenario
                   <select aria-label="Fault scenario" value={scenario} onChange={(e) => setScenario(e.target.value)}
                     className="mt-1.5 h-9 w-full rounded-control border border-shell-input bg-shell px-2 font-mono font-normal text-helper text-white">
@@ -199,6 +202,7 @@ export function App() {
                   <button type="button" disabled={pending !== null} onClick={() => void runAction('purge', api.purge)}
                     className="inline-flex h-8 items-center rounded-control border border-shell-input bg-shell px-3 text-helper font-semibold text-shell-ink hover:bg-shell-line disabled:cursor-not-allowed disabled:opacity-50">Purge</button>
                 </div>
+                <p className="mt-2 text-meta text-shell-ink-2">Reset fault ends a faulted simulator batch (re-home required). Purge sends PURGE to the simulator. Neither is available for hardware.</p>
                 {(snapshot?.protocol_warnings?.length ?? 0) > 0 && (
                   <p className="mt-2 text-meta text-[#fdb022]">Protocol: {snapshot!.protocol_warnings.join('; ')}</p>
                 )}
