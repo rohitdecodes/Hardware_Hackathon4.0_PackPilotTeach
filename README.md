@@ -24,6 +24,16 @@ The first supported product is the **M3 hex nut**.
 |---|---|---|
 | ![Carrier PCB with the GLYPH C3 controller fitted and the machine wiring connected](media/photos/pcb_populated_glyph_c3.jpg) | ![8-pocket indexing wheel under the clear acrylic top plate](media/photos/wheel_acrylic_top_assembly.jpg) | ![Fusion 360 model of the machine assembly](cad/screenshots/fusion360_assembly.jpg) |
 
+### Demo video
+
+[![PackPilot-Teach demo video on YouTube](https://img.youtube.com/vi/6TQI9dSOs6k/hqdefault.jpg)](https://youtu.be/6TQI9dSOs6k)
+
+▶ **[Watch the demo on YouTube](https://youtu.be/6TQI9dSOs6k)**
+
+### The team
+
+![The PackPilot-Teach team with the machine and the operator dashboard at the hackathon](media/photos/team_with_machine.jpg)
+
 ---
 
 ## Table of contents
