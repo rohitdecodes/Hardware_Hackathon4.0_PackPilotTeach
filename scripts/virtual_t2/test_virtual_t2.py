@@ -1,4 +1,4 @@
-"""Virtual T2 end-to-end scenarios 1-23 (PACKPILOT_FINAL_DEMO_EXECUTION_PLAN.md §9).
+"""Virtual T2 end-to-end scenarios 1-23: dashboard backend <-> firmware integration.
 
 Every scenario runs the real backend API against the real firmware source in
 a fresh real-time virtual device. Simulated: the machine. Not proven here:

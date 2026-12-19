@@ -29,3 +29,21 @@ Thumbs.db
 # Firmware host-test / virtual-device build output
 firmware/test/host/build/
 .pio/
+
+# Local-only notes, bench logs and the hand-made firmware archive (never published)
+*.local.md
+t1-logs/
+/firmware.zip
+
+# Internal planning / agent-prompt documents (kept local, not part of the submission)
+/PACKPILOT_FINAL_DEMO_EXECUTION_PLAN.md
+/PackPilot_Teach_Universal_Software_Build_Plan.md
+/docs/PackPilot_Teach_Phase_1_Agent_Prompt.md
+/docs/PackPilot_Teach_Phase_1_Execution_Plan.md
+/docs/PackPilot_Teach_Phase_2_Agent_Prompt.md
+/docs/PackPilot_Teach_Phase_2_Execution_Plan.md
+/docs/PackPilot_Teach_Phase_3_Agent_Prompt.md
+/docs/PackPilot_Teach_Phase_3_Execution_Plan.md
+/docs/PackPilot_Teach_UI_UX_Redesign_Agent_Prompt_Claude_Code.md
+/docs/PackPilot_Teach_UI_UX_Redesign_Plan_Claude_Code.md
+/docs/PackPilot_Teach_UI_UX_Visual_Refinement_and_Pocket_Wheel_Plan.md
