@@ -26,9 +26,7 @@ The first supported product is the **M3 hex nut**.
 
 ### Demo video
 
-[![PackPilot-Teach demo video on YouTube](https://img.youtube.com/vi/6TQI9dSOs6k/hqdefault.jpg)](https://youtu.be/6TQI9dSOs6k)
-
-▶ **[Watch the demo on YouTube](https://youtu.be/6TQI9dSOs6k)**
+https://youtu.be/6TQI9dSOs6k
 
 ### The team
 
