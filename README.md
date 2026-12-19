@@ -299,9 +299,9 @@ flowchart LR
   PCUSB["Operator PC"] <-->|"USB-C · CDC serial · logic power"| MCU["GLYPH C3 #1<br/>ESP32-C3-MINI-1-N4<br/>(H2 / H3 sockets)"]
 
   IR1["IR1 · pocket inspection [H7]"] -->|GPIO0| MCU
-  FEEL["Feeler switch · double stack [H10]"] -->|GPIO2| MCU
+  FEEL["Feeler switch · double stack [H11]"] -->|GPIO2| MCU
   IR2["IR2 · exit [H8]"] -->|GPIO3| MCU
-  HOME["Home switch [H11]"] -->|GPIO20| MCU
+  HOME["Home switch [H10]"] -->|GPIO20| MCU
 
   MCU -->|GPIO4–7| DRV["ULN2003 driver [H4]"] --> STEP["28BYJ-48 stepper<br/>8-pocket wheel"]
   MCU -->|"GPIO10 · 50 Hz PWM"| SERVO["Servo Y-diverter [H5]<br/>PASS / REJECT"]
@@ -345,6 +345,7 @@ fabricated.
 | | |
 |---|---|
 | Board | 2-layer FR4, 75 × 65 mm, 1.6 mm, 1 oz copper, ground pour on the bottom layer, 4 × M3 mounting holes |
+| Design | EasyEDA Pro. Manufacturing files: [`hardware/wiring/`](hardware/wiring/) |
 | Controller | PCBCupid GLYPH C3 in 1×16 (H2) and 1×12 (H3) female headers, so the controller can be removed |
 | Connectors | One pluggable male header per module (H4–H14). See [Wiring and pin mapping](#wiring-and-pin-mapping). |
 | Power | `+5V_EXT` from H9, through C1 (220 µF 50 V), to the servo (H5) and the stepper driver (H4). The USB 5 V pin is not connected to `+5V_EXT`. |
@@ -354,8 +355,9 @@ fabricated.
 |---|---|---|
 | ![Fabricated carrier PCB, top side, showing headers H2 to H14, R1 to R3 and C1](media/photos/pcb_fabricated_front.jpg) | ![Fabricated carrier PCB, bottom side, with the ground pour](media/photos/pcb_fabricated_back.jpg) | ![Carrier PCB with the GLYPH C3 controller and the module wiring connected](media/photos/pcb_populated_glyph_c3.jpg) |
 
-PCB details, the header pin-outs and the wiring schematic are in
-[`hardware/`](hardware/).
+PCB details and the header pin-outs are in [`hardware/`](hardware/). The
+wiring schematic and the PCB manufacturing files (Gerbers, drill files and a
+ready-to-order zip) are in [`hardware/wiring/`](hardware/wiring/).
 
 ---
 
@@ -409,12 +411,12 @@ The ESP32-C3 uses 3.3 V logic only.
 |---|---|---|---|
 | IR1 pocket inspection | 0 | H7 (3.3 V, GND, OUT) | Input |
 | Green PASS LED | 1 | H13 (through R1) | Output, active-HIGH |
-| Feeler (double-stack) switch | 2 | H10 (R3 pull-up) | Input, `INPUT_PULLUP` + external 2.2 kΩ (strapping pin) |
+| Feeler (double-stack) switch | 2 | H11 (R3 pull-up) | Input, `INPUT_PULLUP` + external 2.2 kΩ (strapping pin) |
 | IR2 exit | 3 | H8 (3.3 V, GND, OUT) | Input |
-| ULN2003 IN1–IN4 (28BYJ-48) | 4, 5, 6, 7 | H4 (pins 1–4; 5 GND, 6 `+5V_EXT`) | Outputs |
+| ULN2003 IN1–IN4 (28BYJ-48) | 4, 5, 6, 7 | H4 (pins 1–4; 5 `+5V_EXT`, 6 GND) | Outputs |
 | Red LED (optional) | 8 | H14 (through R2) | Output, active-LOW (strapping pin) |
 | Servo Y-diverter signal | 10 | H5 (1 GND, 2 `+5V_EXT`, 3 signal) | 50 Hz PWM output |
-| Home switch | 20 | H11 | Input, `INPUT_PULLUP` |
+| Home switch | 20 | H10 | Input, `INPUT_PULLUP` |
 | Active buzzer (optional) | 21 | H12 | Output, active-HIGH (shared with UART0 TX) |
 | 5 V 2 A actuator supply | — | H9 (1 `+5V_EXT`, 2 GND) | Power input |
 
@@ -463,6 +465,7 @@ The machine is a tabletop indexing feeder:
 | File | Contents |
 |---|---|
 | [`cad/fusion360/PackPilotTeach_Assembly.f3z`](cad/fusion360/PackPilotTeach_Assembly.f3z) | Editable Fusion 360 archive of the machine assembly |
+| [`cad/step/`](cad/step/) | STEP exports of the Fusion 360 parts (19 files), for any CAD tool |
 | [`cad/drawings/PackPilotTeach_Design_Drawings.pdf`](cad/drawings/PackPilotTeach_Design_Drawings.pdf) | Parametric design drawings of the wheel, base deck, motor hub, hopper, Y-chute, enclosure and assembly order |
 | [`cad/stl/`](cad/stl/) | Parametric reference models of the main parts and the full assembly (STL) |
 | [`cad/dxf/`](cad/dxf/) | Laser-cutting outlines for 3 mm acrylic (wheels, top frame, tolerance test strip) |
@@ -879,11 +882,12 @@ none of the verification records above cover its operation.
 │   ├── test/host/               Firmware host tests and virtual device
 │   └── platformio.ini           PlatformIO build (alternative to Arduino IDE)
 ├── hardware/
-│   ├── wiring/                  Wiring schematic and controller block diagram
+│   ├── wiring/                  Wiring schematic, block diagram and PCB Gerber files
 │   ├── bom/                     Bill of materials (CSV)
 │   └── copilot_pod/             Smart Co-Pilot Pod (Part B): firmware and guide
 ├── cad/
 │   ├── fusion360/               Editable Fusion 360 assembly archive
+│   ├── step/                    STEP exports of the Fusion 360 parts
 │   ├── drawings/                Design drawings (PDF)
 │   ├── stl/                     Parametric reference models (STL)
 │   ├── dxf/                     Laser-cutting outlines (DXF)

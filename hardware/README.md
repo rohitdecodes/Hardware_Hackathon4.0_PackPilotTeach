@@ -8,6 +8,8 @@ Smart Co-Pilot Pod.
 |---|---|
 | [`wiring/PackPilotTeach_Wiring_Schematic.pdf`](wiring/PackPilotTeach_Wiring_Schematic.pdf) | Wiring schematic, pin-to-pin connection table and power budget of the machine controller |
 | [`wiring/PackPilotTeach_Dual_Controller_Architecture.png`](wiring/PackPilotTeach_Dual_Controller_Architecture.png) | Block diagram of the machine controller and the separate Co-Pilot Pod controller |
+| [`wiring/gerber/`](wiring/gerber/) | Carrier PCB manufacturing files: Gerber layers, drill files and the pin / net list |
+| [`wiring/PackPilot_Carrier_V1_Gerber.zip`](wiring/PackPilot_Carrier_V1_Gerber.zip) | The same files as one zip, ready to upload to a PCB manufacturer |
 | [`bom/PackPilotTeach_BOM.csv`](bom/PackPilotTeach_BOM.csv) | Bill of materials (machine, Co-Pilot Pod and test parts) |
 | [`copilot_pod/`](copilot_pod/) | Smart Co-Pilot Pod (Part B): wiring, behaviour and firmware |
 
@@ -21,6 +23,7 @@ Its pin assignments are in
 | | |
 |---|---|
 | Board | 2-layer FR4, 75 × 65 mm, 1.6 mm, 1 oz copper, through-hole |
+| Design | EasyEDA Pro (Gerbers generated 2026-12-17) |
 | Controller | PCBCupid GLYPH C3 plugged into female headers (H2 1×16, H3 1×12) |
 | Power | USB-C powers the controller's logic. A separate 5 V 2 A adapter on H9 feeds the stepper driver and servo (`+5V_EXT`). The USB 5 V pin is not connected to `+5V_EXT`, and the grounds are common. |
 | Decoupling | C1 220 µF 50 V across `+5V_EXT` and GND |
@@ -36,20 +39,21 @@ Its pin assignments are in
 
 | Header | Connects to | GLYPH C3 GPIO | Pins |
 |---|---|---|---|
-| H4 (1×6) | ULN2003 stepper driver | GPIO4, 5, 6, 7 (IN1–IN4) | 1–4 IN1–IN4, 5 GND, 6 `+5V_EXT` |
+| H4 (1×6) | ULN2003 stepper driver | GPIO4, 5, 6, 7 (IN1–IN4) | 1–4 IN1–IN4, 5 `+5V_EXT`, 6 GND |
 | H5 (1×3) | Diverter servo | GPIO10 (50 Hz PWM) | 1 GND, 2 `+5V_EXT`, 3 signal |
-| H6 (1×3) | Spare (shares GPIO1 with H13) | GPIO1 | not used |
+| H6 (1×3) | Spare servo-style header (shares GPIO1 with H13) | GPIO1 | 1 GND, 2 `+5V_EXT`, 3 GPIO1; not used |
 | H7 (1×3) | IR1, pocket inspection | GPIO0 | 1 3.3 V, 2 GND, 3 OUT |
 | H8 (1×3) | IR2, exit | GPIO3 | 1 3.3 V, 2 GND, 3 OUT |
 | H9 (1×2) | 5 V 2 A actuator supply | — | 1 `+5V_EXT`, 2 GND |
-| H10 (1×2) | Feeler (double-stack) switch, with R3 pull-up | GPIO2 | NO, COM → GND |
-| H11 (1×2) | Home switch | GPIO20 | NO, COM → GND |
+| H10 (1×2) | Home switch | GPIO20 | 1 signal (NO), 2 GND (COM) |
+| H11 (1×2) | Feeler (double-stack) switch, with R3 pull-up | GPIO2 | 1 signal (NO), 2 GND (COM) |
 | H12 (1×2) | Active buzzer (optional) | GPIO21 | +, − |
 | H13 (1×2) | Green PASS LED, through R1 | GPIO1 (active-HIGH) | +, − |
 | H14 (1×2) | Red LED (optional), through R2 | GPIO8 (active-LOW) | +, − |
 
-This table follows the fabricated board. The design-stage wiring schematic
-labels the home and feeler switch headers the other way round (H10 / H11).
+This table follows the board's own design data: the pin and net list
+exported with the Gerbers ([`wiring/gerber/FlyingProbeTesting.json`](wiring/gerber/FlyingProbeTesting.json)).
+It agrees with the wiring schematic and with the firmware pin map.
 
 The IR sensors are powered from 3.3 V, never from 5 V, so that their outputs
 stay safe for the ESP32-C3 inputs. GPIO2 and GPIO8 are ESP32-C3 strapping
