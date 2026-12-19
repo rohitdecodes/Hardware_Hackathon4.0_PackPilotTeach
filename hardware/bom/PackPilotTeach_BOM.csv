@@ -1,0 +1,28 @@
+Subsystem,Component,Model / specification,Qty,Rating,Function,Connection
+Machine (Part A),Main controller,PCBCupid GLYPH C3 (ESP32-C3-MINI-1-N4),1,3.3 V logic; 5 V via USB-C,"Counting, inspection, sorting and USB protocol v1 link to the PC",Socketed on carrier PCB (H2 / H3)
+Machine (Part A),Carrier PCB,"PackPilot_Carrier_V1, 2-layer FR4, 75 x 65 mm, 1.6 mm, 1 oz Cu, through-hole",1,-,"Connects the controller, sensors, driver, servo and power rails",-
+Machine (Part A),Stepper motor,28BYJ-48 (5 V unipolar),1,5 V DC,Rotates the 8-pocket indexing wheel,Via ULN2003 driver
+Machine (Part A),Stepper driver,ULN2003 driver board,1,5-12 V DC,Drives the 28BYJ-48 coils,H4: IN1-IN4 on GPIO4-7
+Machine (Part A),Diverter servo,Hobby servo (PWM),1,"5 V DC, 50 Hz PWM",Moves the Y-chute PASS / REJECT flap,H5: signal on GPIO10
+Machine (Part A),Pocket inspection sensor (IR1),FC-51 IR obstacle module (LM393),1,3.3 V DC,Detects a part in the inspection pocket,H7: OUT on GPIO0
+Machine (Part A),Exit sensor (IR2),FC-51 IR obstacle module (LM393),1,3.3 V DC,Confirms each part leaving through the chute,H8: OUT on GPIO3
+Machine (Part A),Home switch,3-pin lever microswitch (COM / NO / NC),1,3.3 V INPUT_PULLUP,Detects the wheel home tab once per revolution,H11: NO on GPIO20
+Machine (Part A),Feeler switch,3-pin lever microswitch (COM / NO / NC),1,3.3 V INPUT_PULLUP + 2.2 kOhm pull-up,Detects a double-stacked part in the inspection pocket,H10: NO on GPIO2
+Machine (Part A),Actuator power supply,5 V 2 A DC adapter,1,"5 V DC, 2 A",Separate supply for the stepper driver and servo (+5V_EXT),H9
+Machine (Part A),Bulk capacitor (C1),Electrolytic capacitor 220 uF 50 V,1,"220 uF, 50 V",Stabilises +5V_EXT during stepper and servo current peaks,Across +5V_EXT and GND
+Machine (Part A),Resistors (R1 / R3),Axial through-hole 2.2 kOhm 1/4 W,2,"2.2 kOhm, 0.25 W",R1: green LED current limit; R3: GPIO2 boot-safe pull-up,On carrier PCB
+Machine (Part A),Green status LED,5 mm green LED,1,3.3 V via R1,PASS / ready indicator,H13: GPIO1 (active-HIGH)
+Machine (Part A),Red status LED + R2 (optional),5 mm red LED + 2.2 kOhm resistor,1,3.3 V,Optional local REJECT / fault indicator,H14: GPIO8 (active-LOW)
+Machine (Part A),Active buzzer (optional),Active buzzer,1,3.3 V logic,Optional local audible alert,H12: GPIO21
+Machine (Part A),Pin headers,"2.54 mm female 1x16 + 1x12, male headers",1 set,2.54 mm pitch,Socketed controller and pluggable sensor / actuator connectors,H2-H14
+Machine (Part A),Clear top cover,Laser-cut clear acrylic plate,1,3 mm acrylic,Top viewing cover over the indexing wheel,-
+Machine (Part A / B),Printed mechanical parts,Custom PLA prints,1 set,PLA,"Indexing wheel, hopper, Y-chute, enclosure and mounts",-
+Machine (Part A / B),USB-C data cables,USB-A/C to USB-C data cable,2,"5 V, USB 2.0 data",One per controller (PC link for Part A; power / programming for Part B),-
+Co-Pilot Pod (Part B),Pod controller,PCBCupid GLYPH C3 (ESP32-C3-MINI-1-N4),1,3.3 V logic; 5 V via USB-C,Runs the standalone Co-Pilot Pod firmware,Independent of the machine controller
+Co-Pilot Pod (Part B),OLED display,"0.96-inch I2C OLED (SSD1306, 128 x 64)",1,"3.3 V, I2C 0x3C / 0x3D","Hopper level, progress bar and pouch status",SDA GPIO4; SCL GPIO5
+Co-Pilot Pod (Part B),Addressable LED ring,"16-LED WS2812B ring, 67 mm OD / 53 mm ID",1,"5 V DC, brightness limited to 45/255 in firmware",Status dial around the OLED,DIN GPIO6
+Co-Pilot Pod (Part B),Ultrasonic sensor,HC-SR04 ultrasonic distance module,1,5 V DC,Measures the hopper fill level from above,TRIG GPIO0; ECHO GPIO1 via 2.2 kOhm
+Co-Pilot Pod (Part B),ECHO protection resistor,Axial through-hole 2.2 kOhm 1/4 W,1-2,"2.2 kOhm, 0.25 W",Protects GPIO1 from the 5 V ECHO signal,In series with ECHO (or as a divider)
+Co-Pilot Pod (Part B),Pouch-detect switch,3-pin lever microswitch (COM / NO / NC),1,3.3 V INPUT_PULLUP,Detects the pouch cassette under the PASS outlet,NO GPIO3; COM GND
+Co-Pilot Pod (Part B),Pouches,2 x 3 inch zip-lock pouches,1 pack,LDPE,Packaging pouches held by the slide-in cassette,-
+Test parts,Fasteners,M3 hex nuts + M4 hex nuts,10+ M3; 10 M4,Steel,PASS parts (M3) and larger parts for REJECT demonstrations (M4),-
