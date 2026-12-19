@@ -37,3 +37,11 @@ class BatchStartRequest(BaseModel):
     lot_number: str | None = None
     gate_open_confirmed: bool = False
     scenario: str = "normal"
+
+
+class JogRequest(BaseModel):
+    pockets: int = Field(ge=-8, le=8)
+
+
+class DiagRequest(BaseModel):
+    on: bool

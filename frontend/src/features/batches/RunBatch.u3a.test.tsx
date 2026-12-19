@@ -168,15 +168,15 @@ describe('operator controls keep their rules', () => {
 describe('commissioning disclosure', () => {
   const props = () => ({ onSaveProfile: vi.fn(async () => product), onCommission: vi.fn(async () => product) })
 
-  test('collapsed by default with the real readiness summary; all 11 steps and 12 fields kept', () => {
+  test('collapsed by default with the real readiness summary; all 12 steps and 18 numeric fields kept', () => {
     renderRun(props())
     const toggle = screen.getByRole('button', { name: 'Teach wizard / commissioning' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(toggle).toHaveAccessibleDescription('SIMULATION_ONLY · Sorting NOT_MEASURED · 2 motion/sensor + 1 servo items missing')
+    expect(toggle).toHaveAccessibleDescription('SIMULATION_ONLY · Profile SIMULATION_ONLY · Sorting NOT_MEASURED · 2 motion/sensor + 1 servo values missing')
     fireEvent.click(toggle)
     const section = screen.getByRole('region', { name: 'Hardware commissioning' })
-    expect(within(section).getAllByRole('listitem')).toHaveLength(11)
-    expect(within(section).getAllByRole('spinbutton')).toHaveLength(12)
+    expect(within(section).getAllByRole('listitem')).toHaveLength(12)
+    expect(within(section).getAllByRole('spinbutton')).toHaveLength(18)
     for (const g of ['Motion', 'Sensors', 'Feeler', 'Servo (Y-diverter)', 'Validate & save']) expect(within(section).getByRole('group', { name: g })).toBeInTheDocument()
   })
 

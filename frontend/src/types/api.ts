@@ -1,8 +1,8 @@
 export interface Product {
   id: number; name: string; sku: string; ring_id: string; profile_version: number
   profile: Record<string, unknown>; calibration_status: string; active: boolean
-  readiness?: { ready: boolean; missing: string[]; invalid: string[]; status: string }
-  sort_readiness?: { ready: boolean; missing: string[]; invalid: string[]; status: string; sort_enabled?: boolean }
+  readiness?: { ready: boolean; missing: string[]; invalid: string[]; status: string; unrecorded?: string[]; values_complete?: boolean }
+  sort_readiness?: { ready: boolean; missing: string[]; invalid: string[]; status: string; sort_enabled?: boolean; unrecorded?: string[]; values_complete?: boolean }
 }
 
 export interface Batch {
@@ -28,6 +28,40 @@ export interface Snapshot {
   hardware_revision?: string | null; protocol_version?: number | null
   capabilities?: string[]; port?: string | null; baud?: number
   heartbeat_healthy?: boolean | null
+  /** Seconds since the last device heartbeat (hardware); null before the first one. */
+  heartbeat_age_s?: number | null
+  diag_on?: boolean
+  /** Latest HB payload fields (hardware link). */
+  heartbeat?: { gate_state?: string | null; home_drift?: boolean | null; uptime_s?: number | null; fault?: string | null } | null
+  sensors?: SensorSample | null
+  fault?: DeviceFault | null
+  /** product_id null: the firmware's own PROVISIONAL boot defaults (supervised HOME / JOG only). */
+  applied_profile?: { product_id: number | null; profile_version: number; calibration_status: string; applied_at: string | null } | null
+  /** Why each machine control is (un)available. Advisory: the firmware re-checks every command. */
+  interlocks?: Partial<Record<InterlockKey, { allowed: boolean; reasons: string[] }>>
+}
+
+export type InterlockKey = 'home' | 'jog' | 'start' | 'reset' | 'diag' | 'apply_profile'
+export type Level = 'HIGH' | 'LOW'
+
+/** Latest SENSOR_RAW sample. Booleans (= active) only when a profile with active levels is applied. */
+export interface SensorSample {
+  ir1_level?: Level; ir2_level?: Level; home_level?: Level; feeler_level?: Level
+  ir1?: boolean; ir2?: boolean; home?: boolean; feeler?: boolean
+  age_s: number; stale: boolean
+}
+
+export interface DeviceFault {
+  code: string; batch?: string | null; pocket?: number | null
+  evidence?: Record<string, unknown>; device_seq?: number; received_at?: string
+}
+
+/** Per-value calibration attestation. Technician fields are entered; the rest is stamped by the server. */
+export interface CalibrationRecord {
+  status: 'PROVISIONAL' | 'MEASURED' | 'VERIFIED'
+  method?: string | null; evidence?: string | null; technician?: string | null
+  value?: unknown; unit?: string | null; recorded_at?: string; source?: string | null
+  fw?: string | null; device_id?: string | null; board?: string | null
 }
 
 /**

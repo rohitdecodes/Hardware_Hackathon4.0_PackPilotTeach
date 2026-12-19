@@ -21,14 +21,17 @@ type DeviceEvent = { event_type: string; payload: Record<string, unknown> }
 interface Props {
   snapshot: Snapshot | null
   events: DeviceEvent[]
+  /** Turn the device's diagnostic sensor stream on/off (hardware). */
+  onDiag?: (on: boolean) => void
+  pending?: string | null
 }
 
-/** Raw sensor fields of a SENSOR_RAW event (protocol v1: booleans). */
+/** SENSOR_RAW fields: `<key>_level` is the raw pin (HIGH/LOW); `<key>` is "active" under the applied profile. */
 const SENSORS = [['ir1', 'IR1 (inspect)'], ['ir2', 'IR2 (exit)'], ['home', 'Home switch'], ['feeler', 'Feeler']] as const
 
 const latest = (events: DeviceEvent[], type: string) => [...events].reverse().find((e) => e.event_type === type)
 
-export function LiveState({ snapshot, events }: Props) {
+export function LiveState({ snapshot, events, onDiag, pending = null }: Props) {
   const connected = Boolean(snapshot?.connected)
   const mode: WheelMode = !connected ? 'offline' : snapshot?.heartbeat_healthy === false ? 'stale' : 'live'
   // U3a: a CREATED batch has not started; the device's items still belong to the previous batch.
@@ -39,8 +42,11 @@ export function LiveState({ snapshot, events }: Props) {
   const state = snapshot?.state ?? 'DISCONNECTED'
   const batch = snapshot?.batch ?? null
   // Sensor values are shown only when the device actually sent SENSOR_RAW; never inferred.
-  const lastRaw = latest(events, 'SENSOR_RAW')
-  const lastHb = latest(events, 'HB')
+  // Hardware: the latest sample with its age comes in the snapshot; simulator: the event stream.
+  const sample = snapshot?.sensors ?? null
+  const lastRaw = sample ? { event_type: 'SENSOR_RAW', payload: sample as unknown as Record<string, unknown> } : latest(events, 'SENSOR_RAW')
+  const lastHb = snapshot?.heartbeat ? { event_type: 'HB', payload: snapshot.heartbeat as Record<string, unknown> } : latest(events, 'HB')
+  const diagAllowed = snapshot?.interlocks?.diag?.allowed ?? false
   const hasItems = states.some((s) => s.latest)
 
   const centre = (
@@ -123,7 +129,8 @@ export function LiveState({ snapshot, events }: Props) {
           <Panel title="Device health" aria-label="Device health">
             <KeyValueGrid items={[
               { label: 'Connection', value: connected ? 'Connected' : 'Disconnected' },
-              { label: 'Heartbeat', value: snapshot?.heartbeat_healthy == null ? NOT_REPORTED : snapshot.heartbeat_healthy ? 'OK' : 'STALE' },
+              { label: 'Heartbeat', value: snapshot?.heartbeat_healthy == null ? NOT_REPORTED
+                : `${snapshot.heartbeat_healthy ? 'OK' : 'STALE'}${snapshot.heartbeat_age_s != null ? ` · ${snapshot.heartbeat_age_s.toFixed(1)} s ago` : ''}` },
               { label: 'Device ID', value: snapshot?.device_id, mono: true },
               { label: 'Firmware', value: snapshot?.fw, mono: true },
               { label: 'Protocol', value: snapshot?.protocol_version },
@@ -143,24 +150,46 @@ export function LiveState({ snapshot, events }: Props) {
             )}
           </Panel>
 
-          <Panel title="Sensors" aria-label="Sensors">
+          <Panel title="Sensors" aria-label="Sensors"
+            actions={onDiag && connected && snapshot?.source === 'hardware' ? (
+              <label className="flex items-center gap-2 text-helper text-ink">
+                <input type="checkbox" className="size-4" checked={Boolean(snapshot?.diag_on)}
+                  disabled={pending !== null || !diagAllowed} onChange={(e) => onDiag(e.target.checked)} />
+                Live sensor stream (DIAG)
+              </label>
+            ) : undefined}>
             {lastRaw ? (
               <>
-                <p className="text-helper text-ink-2">{connected ? 'Latest raw reading (SENSOR_RAW) from the device.' : 'Last raw reading (SENSOR_RAW) before disconnect — stale.'}</p>
+                <p className="text-helper text-ink-2" role="status">
+                  {!connected ? 'Last raw reading (SENSOR_RAW) before disconnect — stale.'
+                    : sample ? (sample.stale ? `STALE — last sample ${sample.age_s.toFixed(1)} s ago.` : `Live — sample ${Math.round(sample.age_s * 1000)} ms old (10 Hz stream).`)
+                      : 'Latest raw reading (SENSOR_RAW) from the device.'}
+                </p>
                 <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                   {SENSORS.map(([key, label]) => {
-                    const v = lastRaw.payload[key]
+                    const active = lastRaw.payload[key]
+                    const level = lastRaw.payload[`${key}_level`]
                     return (
-                      <div key={key}>
+                      <div key={key} aria-label={label}>
                         <dt className="text-helper text-ink-2">{label}</dt>
-                        <dd className="font-mono font-semibold text-ink">{typeof v === 'boolean' ? String(v) : NOT_REPORTED}</dd>
+                        <dd className="font-mono font-semibold text-ink">
+                          {typeof active === 'boolean' ? (active ? 'ACTIVE' : 'inactive') : typeof level === 'string' ? '—' : NOT_REPORTED}
+                        </dd>
+                        {typeof level === 'string' && <dd className="font-mono text-meta text-ink-2">pin {level}</dd>}
                       </div>
                     )
                   })}
                 </dl>
+                {sample && typeof lastRaw.payload.ir1 !== 'boolean' && (
+                  <p className="mt-2 text-meta text-ink-2">Pin levels only: no profile with sensor active levels is applied, so ACTIVE/inactive is not interpreted.</p>
+                )}
               </>
             ) : (
-              <p className="text-helper text-ink-2">Not reported — the device has not sent raw sensor readings (SENSOR_RAW).</p>
+              <p className="text-helper text-ink-2">
+                {connected && snapshot?.source === 'hardware' && !snapshot?.diag_on
+                  ? 'Not reported — sensor stream off. Turn on Live sensor stream (DIAG) to read the sensors.'
+                  : 'Not reported — the device has not sent raw sensor readings (SENSOR_RAW).'}
+              </p>
             )}
           </Panel>
         </div>

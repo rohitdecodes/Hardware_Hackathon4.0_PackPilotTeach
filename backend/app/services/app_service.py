@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,6 +27,19 @@ from app.simulator.simulator import SCENARIOS, SimulatorTransport
 # harmless draft that survives disconnect and still requires gate-open + home + begin).
 UNRESOLVED_RESULTS = ("RUNNING", "GATE_CLOSE_REQUIRED", "DRAINING", "PAUSED", "FAULT")
 LIVE_RESULTS = ("RUNNING", "GATE_CLOSE_REQUIRED", "DRAINING", "PAUSED")
+# A batch record in one of these results is final: late device events are kept
+# as raw device events (and a warning) but never change its record.
+FINAL_RESULTS = ("PASS", "REJECT", "INCONSISTENT", "ABORTED", "CONNECTION_LOST")
+# Device states in which the machine may be moving or running a batch.
+ACTIVE_DEVICE_STATES = ("HOMING", "JOGGING", "RUNNING", "GATE_CLOSE_REQUIRED", "DRAIN_FINAL_ITEM")
+# profile_id the final firmware reports for its compiled-in PROVISIONAL boot
+# profile (provisional_profile.hpp); product profile ids are always >= 1.
+FIRMWARE_PROVISIONAL_PROFILE_ID = 0
+LINK_POLL_S = 0.05
+PING_EVERY_S = 1.0
+SNAPSHOT_EVERY_S = 1.0
+DIAG_SNAPSHOT_EVERY_S = 0.25
+SENSOR_STALE_S = 1.0
 
 
 def _abort_record(b: "Batch") -> None:
@@ -140,6 +154,21 @@ class PackPilotService:
         self.selected_baud: int = settings.serial_baud
         # Test/commissioning injection point: callable(port, baud) -> HardwareTransport
         self.hardware_factory = None
+        # Hardware session: one link task owns every event read from the device.
+        self._link_task: asyncio.Task | None = None
+        # Commands awaiting their ACK. While > 0 the link task does not pump, so
+        # events that follow an ACK are processed after the ACK's host-side effect
+        # (e.g. the batch is RUNNING before its first item event is attributed).
+        self._cmd_inflight = 0
+        self.diag_on = False
+        self.last_sensor: dict | None = None
+        self._last_sensor_at: float | None = None
+        self.last_fault: dict | None = None
+        self.last_heartbeat: dict | None = None
+        self.applied_profile: dict | None = None
+        # The virtual device (firmware host build) identifies as a VIRTUAL board; it
+        # can never commission a profile READY unless a test harness opts in.
+        self.allow_virtual_commissioning = False
 
     # -- helpers --
     def _seq(self) -> int:
@@ -159,7 +188,8 @@ class PackPilotService:
 
     @property
     def device_state(self) -> str:
-        return self._view().state.value if self.transport else "DISCONNECTED"
+        # A transport whose link has dropped is not a device state anyone may act on.
+        return self._view().state.value if self.connected else "DISCONNECTED"
 
     def snapshot(self) -> dict:
         d = self._view()
@@ -185,7 +215,70 @@ class PackPilotService:
                 "capabilities": d.capabilities if self.transport else [],
                 "port": self.selected_port, "baud": self.selected_baud,
                 "heartbeat_healthy": link.heartbeat_healthy() if link is not None else None,
-                "protocol_warnings": self.protocol_warnings[-10:]}
+                "heartbeat_age_s": round(link.heartbeat_age_s(), 2) if link is not None and link.heartbeat_age_s() is not None else None,
+                "diag_on": self.diag_on if self.connected else False,
+                "heartbeat": self.last_heartbeat if self.connected else None,
+                "sensors": self._sensor_snapshot(),
+                "fault": self.last_fault if self.connected else None,
+                "applied_profile": self.applied_profile if self.connected else None,
+                "interlocks": self.interlocks(),
+                "protocol_warnings": [*self.protocol_warnings,
+                                      *[f"duplicate device seq {q} ignored" for q in getattr(self.transport, "duplicates_dropped", [])]][-10:]}
+
+    def _sensor_snapshot(self) -> dict | None:
+        if not self.connected or self.last_sensor is None or self._last_sensor_at is None:
+            return None
+        age = time.monotonic() - self._last_sensor_at
+        return {**self.last_sensor, "age_s": round(age, 2), "stale": age > SENSOR_STALE_S or not self.diag_on}
+
+    def device_identity(self) -> dict | None:
+        if not self.connected:
+            return None
+        d = self._view()
+        return {"source": self.source, "fw": d.fw, "device_id": d.device_id, "board": d.board}
+
+    def interlocks(self) -> dict:
+        """Why each machine control is (un)available, for the dashboard.
+
+        Advisory only: the firmware re-checks every command and is the
+        authority; these reasons explain, they never authorise anything.
+        """
+        d = self._view()
+        connected = self.connected
+        hw = connected and self.source == "hardware"
+        caps = set(d.capabilities or []) if connected else set()
+        state = self.device_state
+        reasons: dict[str, list[str]] = {k: [] for k in ("home", "jog", "start", "reset", "diag", "apply_profile")}
+        if not connected:
+            for k in reasons:
+                reasons[k].append("not_connected")
+            return {k: {"allowed": False, "reasons": v} for k, v in reasons.items()}
+        if hw and "motor_outputs" not in caps:
+            for k in ("home", "jog", "start"):
+                reasons[k].append("motor_outputs_disabled_by_safety_gate")
+        if hw and "jog" not in caps:
+            reasons["jog"].append("jog_not_supported_by_firmware")
+        if not hw:
+            reasons["jog"].append("jog_hardware_only")
+            reasons["apply_profile"].append("apply_profile_hardware_only")
+        if state == "FAULT" or (state == "PAUSED" and d.unresolved_fault):
+            for k in ("home", "jog", "start"):
+                reasons[k].append("fault_reset_required")
+        if state in ACTIVE_DEVICE_STATES:
+            for k in ("home", "jog", "start", "apply_profile"):
+                reasons[k].append(f"device_busy:{state}")
+        if hw and self.applied_profile is None and d.profile_id is None:
+            for k in ("home", "jog"):
+                reasons[k].append("profile_not_applied")
+        if not d.homed:
+            reasons["start"].append("not_homed")
+        if state not in ("FAULT", "PAUSED"):
+            reasons["reset"].append(f"nothing_to_reset:{state}")
+        if hw and "fault_reset_verified" not in caps:
+            reasons["reset"].append("hardware_fault_reset_unsupported")
+        if hw and "diag_stream" not in caps:
+            reasons["diag"].append("diag_stream_not_supported")
+        return {k: {"allowed": not v, "reasons": v} for k, v in reasons.items()}
 
     async def _broadcast_state(self) -> None:
         await self.hub.broadcast(self.snapshot())
@@ -194,6 +287,7 @@ class PackPilotService:
     def _process_events(self, events: list[Event], batch_id: int | None = None) -> None:
         if not events:
             return
+        mirror = getattr(self.transport, "mirror", None)
         with self.Session() as s:
             for ev in events:
                 # duplicate device seq within session must not double-count
@@ -201,16 +295,47 @@ class PackPilotService:
                     self.protocol_warnings.append(f"duplicate device seq {ev.seq} ignored")
                     continue
                 self._seen_device_seqs.add(ev.seq)
+                if ev.type == "SENSOR_RAW":
+                    # Live diagnostics: newest sample in memory, never stored per sample.
+                    self.last_sensor = json.loads(ev.model_dump_json(exclude_none=True))
+                    self._last_sensor_at = time.monotonic()
+                    continue
+                if ev.type == "HB":
+                    # Link health (SerialLink tracks its age) + latest reported gate / drift.
+                    self.last_heartbeat = {k: getattr(ev, k, None) for k in ("gate_state", "home_drift", "uptime_s", "fault")}
+                    continue
                 s.add(DeviceEvent(session_id=self.session_id or "no-session", device_seq=ev.seq,
                                   event_type=ev.type, device_time_ms=ev.t, source=self.source,
                                   payload_json=ev.model_dump_json()))
-                # resolve batch
+                if ev.type == "PROTOCOL_ERROR":
+                    self.protocol_warnings.append(f"device_protocol_error:{ev.code}")  # type: ignore[attr-defined]
+                if ev.type in ("FAULT", "HOME_TIMEOUT"):
+                    self.last_fault = {"code": getattr(ev, "code", "HOME_TIMEOUT"), "batch": getattr(ev, "batch", None),
+                                       "pocket": getattr(ev, "pocket", None), "evidence": getattr(ev, "evidence", {}),
+                                       "device_seq": ev.seq, "received_at": iso_utc(_now())}
+                elif ev.type == "FAULT_RESET":
+                    self.last_fault = None
+                # Resolve the batch an event belongs to. Hardware: only by the batch
+                # id the device put in the event, never by "whatever is active now".
                 ev_batch = getattr(ev, "batch", None)
                 b: Batch | None = None
-                if batch_id is not None:
+                if batch_id is not None and self.source != "hardware":
                     b = s.get(Batch, batch_id)
                 if b is None and ev_batch:
                     b = s.scalar(select(Batch).where(Batch.lot_number == ev_batch))
+                if b is not None and b.result in FINAL_RESULTS:
+                    # Late event for a batch whose record is final (e.g. an exit after an
+                    # operator stop): kept as a raw device event, never rewrites the record.
+                    self.protocol_warnings.append(f"late_event:{ev.type}:{b.lot_number}:{b.result}")
+                    if ev.type in ("EXTRA_EXIT", "EXIT_CONFIRMED", "FAULT"):
+                        s.add(ItemEvent(batch_id=b.id, device_seq=ev.seq, pocket=getattr(ev, "pocket", None),
+                                        item_seq=getattr(ev, "item_seq", None), event_type=f"LATE_{ev.type}",
+                                        pulse_ms=getattr(ev, "pulse_ms", None), flags_json=ev.model_dump_json()))
+                    continue
+                if (b is not None and mirror is not None and ev.type not in ("BATCH_START",)
+                        and mirror.batch is not None and mirror.batch != b.lot_number):
+                    self.protocol_warnings.append(f"foreign_batch_event:{ev.type}:{b.lot_number}")
+                    continue
                 if ev.type in ("INSPECT_PRESENT", "EXIT_CONFIRMED", "POCKET_EMPTY", "FEELER_TRIP", "NO_EXIT_TIMEOUT", "EXTRA_EXIT", "ITEM_CLASSIFIED", "SERVO_ROUTE"):
                     if b is not None:
                         s.add(ItemEvent(batch_id=b.id, device_seq=ev.seq, pocket=getattr(ev, "pocket", None),
@@ -244,7 +369,8 @@ class PackPilotService:
                     s.add(FaultEvent(batch_id=b.id if b else None, device_seq=ev.seq, code=ev.code,  # type: ignore[attr-defined]
                                      pocket=getattr(ev, "pocket", None), evidence_json=json.dumps(getattr(ev, "evidence", {}))))
                 if ev.type in ("HOME_TIMEOUT",):
-                    s.add(FaultEvent(batch_id=None, device_seq=ev.seq, code="HOME_TIMEOUT", evidence_json="{}"))
+                    s.add(FaultEvent(batch_id=None, device_seq=ev.seq, code="HOME_TIMEOUT",
+                                     evidence_json=json.dumps(getattr(ev, "evidence", {}) or {})))
                 if b is not None:
                     d = self._view()
                     if self.transport is not None:
@@ -369,9 +495,113 @@ class PackPilotService:
             if ready[0].protocol_version is not None and ready[0].protocol_version != 1:  # type: ignore[attr-defined]
                 await self._drop_unconfirmed_transport(transport)
                 raise RuntimeError("protocol_version_mismatch")
-            self._process_events(events)
+            self.diag_on = False
+            self.last_sensor = self._last_sensor_at = None
+            self.last_fault = None
+            self.last_heartbeat = None
+            self.applied_profile = None
+            if getattr(ready[0], "profile_id", None) == FIRMWARE_PROVISIONAL_PROFILE_ID:
+                # The firmware booted with its compiled-in PROVISIONAL defaults
+                # (supervised HOME / JOG only; it refuses BATCH_START with them).
+                self.applied_profile = {"product_id": None, "profile_version": 0,
+                                        "calibration_status": "PROVISIONAL_FIRMWARE_DEFAULTS", "applied_at": None}
+            self._pump_hardware()
+            # A device found moving or mid-batch belongs to a host session that is
+            # gone (its batch was just marked CONNECTION_LOST): stop it first.
+            if ready[0].state.value in ACTIVE_DEVICE_STATES:  # type: ignore[attr-defined]
+                from app.schemas.protocol import BatchStopCommand
+
+                self.protocol_warnings.append(f"device_active_on_connect:{ready[0].state.value}:stopped")  # type: ignore[attr-defined]
+                try:
+                    await self._send(BatchStopCommand(seq=self._seq(), batch=transport.mirror.batch or "-"))
+                except Exception as e:  # noqa: BLE001 - reported, the operator sees the state
+                    self.protocol_warnings.append(f"stop_on_connect_failed:{e}")
+            self._link_task = asyncio.create_task(self._link_loop())
         await self._broadcast_state()
         return self.snapshot()
+
+    # -- hardware session pump --
+    def _pump_hardware(self) -> list[Event]:
+        """Persist + account every event read from the device since the last pump."""
+        take = getattr(self.transport, "take_unprocessed", None)
+        if take is None:
+            return []
+        events = take()
+        if events:
+            self._process_events(events)
+        return events
+
+    async def _link_loop(self) -> None:
+        """The single consumer of a hardware session.
+
+        Drains device events continuously (idle, homing, running, faulted) so
+        heartbeat, diagnostics, faults and late events are persisted and
+        broadcast live; pings the firmware watchdog; detects link loss.
+        """
+        last_ping = last_snapshot = 0.0
+        try:
+            while self.transport is not None and getattr(self.transport, "source", "") == "hardware":
+                transport = self.transport
+                if not transport.connected:
+                    await self._handle_link_lost(getattr(getattr(transport, "link", None), "disconnect_reason", None))
+                    return
+                events = self._pump_hardware() if self._cmd_inflight == 0 else []
+                # Telemetry (HB, SENSOR_RAW) reaches the dashboard through the
+                # periodic snapshot (heartbeat age, latest sensor sample); only
+                # machine events are pushed one by one.
+                significant = [e for e in events if e.type not in ("HB", "SENSOR_RAW")]
+                if significant:
+                    await self._broadcast_events(significant)
+                    await self._broadcast_state()
+                    last_snapshot = time.monotonic()
+                now = time.monotonic()
+                caps = self._view().capabilities or []
+                if "host_watchdog" in caps and now - last_ping >= PING_EVERY_S:
+                    last_ping = now
+                    from app.schemas.protocol import PingCommand
+
+                    try:
+                        ack, _ = await transport.send(PingCommand(seq=self._seq()))
+                        if not ack.ok:
+                            self.protocol_warnings.append(f"ping_rejected:{ack.err}")
+                    except Exception as e:  # noqa: BLE001 - link loss is detected above next pass
+                        self.protocol_warnings.append(f"ping_failed:{e}")
+                if now - last_snapshot >= (DIAG_SNAPSHOT_EVERY_S if self.diag_on else SNAPSHOT_EVERY_S):
+                    last_snapshot = now
+                    await self._broadcast_state()  # heartbeat age / staleness stay live
+                await asyncio.sleep(LINK_POLL_S)
+        except asyncio.CancelledError:
+            raise
+
+    async def _handle_link_lost(self, reason: str | None) -> None:
+        """USB unplugged / port error: the same rules as an operator disconnect."""
+        self.protocol_warnings.append(f"link_lost:{reason}")
+        self._pump_hardware()
+        await self._stop_driver()
+        with self.Session() as s:
+            for b in s.scalars(select(Batch).where(Batch.result.in_(LIVE_RESULTS))):
+                _connection_lost_record(b)
+            for fb in s.scalars(select(Batch).where(Batch.result == "FAULT")):
+                _abort_record(fb)
+            s.commit()
+        if self.transport is not None:
+            try:
+                await self.transport.disconnect()
+            except Exception:  # noqa: BLE001
+                pass
+        self.transport = None
+        self.selected_port = None
+        self._link_task = None
+        await self._broadcast_state()
+
+    async def _stop_link_task(self) -> None:
+        task, self._link_task = self._link_task, None
+        if task is not None and not task.done() and task is not asyncio.current_task():
+            task.cancel()
+            try:
+                await task
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                pass
 
     async def _drop_unconfirmed_transport(self, transport) -> None:
         """Close a hardware transport whose handshake did not complete and forget it."""
@@ -392,7 +622,9 @@ class PackPilotService:
             s.commit()
 
     async def disconnect(self) -> dict:
+        await self._stop_link_task()
         await self._stop_driver()
+        self._pump_hardware()
         # A live batch losing its device is unresolved, never PASS/resumed
         with self.Session() as s:
             b = s.scalar(select(Batch).where(
@@ -424,12 +656,22 @@ class PackPilotService:
         """
         if not self.transport:
             raise RuntimeError("not_connected")
-        ack, events = await self.transport.send(cmd)
-        if ack.ok:
-            if on_ack is not None:
-                on_ack()
-            self._process_events(events, batch_id=batch_id)
-            await self._broadcast_events(events)
+        self._cmd_inflight += 1
+        try:
+            ack, events = await self.transport.send(cmd)
+        finally:
+            self._cmd_inflight -= 1
+        if ack.ok and on_ack is not None:
+            on_ack()
+        if hasattr(self.transport, "take_unprocessed"):
+            # Hardware: everything read so far, through the single event queue.
+            processed = self._pump_hardware()
+        else:
+            processed = events
+            if ack.ok:
+                self._process_events(events, batch_id=batch_id)
+        if ack.ok or processed:
+            await self._broadcast_events(processed)
             await self._broadcast_state()
         return ack, events
 
@@ -454,9 +696,10 @@ class PackPilotService:
     async def reset(self):
         if not self.transport:
             raise RuntimeError("not_connected")
-        if self.source == "hardware":
-            # F2: firmware does not implement RESET_FAULT yet and the protocol has no
-            # verified reset contract; never send an unverified reset to hardware.
+        if self.source == "hardware" and "fault_reset_verified" not in (self._view().capabilities or []):
+            # Only firmware that checks the recovery conditions itself (IR2 clear,
+            # feeler clear, home switch released) advertises fault_reset_verified.
+            # Older builds (T1) cleared a fault on request: never send them a reset.
             raise RuntimeError("hardware_fault_reset_unsupported")
         ack, _ = await self._send(ResetFaultCommand(seq=self._seq()))
         if not ack.ok:
@@ -467,6 +710,65 @@ class PackPilotService:
             if b:
                 _abort_record(b)
                 s.commit()
+        await self._broadcast_state()
+        return self.snapshot()
+
+    async def jog(self, pockets: int) -> dict:
+        """Bounded commissioning move (hardware). The firmware enforces the bound,
+        the motor gate, the state and the applied profile; this only forwards."""
+        from app.schemas.protocol import JogCommand
+
+        if not self.transport:
+            raise RuntimeError("not_connected")
+        if self.source != "hardware":
+            raise RuntimeError("jog_hardware_only")
+        if not isinstance(pockets, int) or pockets == 0 or not -8 <= pockets <= 8:
+            raise ValueError("invalid_pockets")
+        ack, _ = await self._send(JogCommand(seq=self._seq(), pockets=pockets))
+        if not ack.ok:
+            raise RuntimeError(ack.err or "jog_rejected")
+        return self.snapshot()
+
+    async def set_diag(self, on: bool) -> dict:
+        from app.schemas.protocol import DiagStreamCommand
+
+        if not self.transport:
+            raise RuntimeError("not_connected")
+        ack, _ = await self._send(DiagStreamCommand(seq=self._seq(), on=bool(on)))
+        if not ack.ok:
+            raise RuntimeError(ack.err or "diag_stream_rejected")
+        self.diag_on = bool(on)
+        if not on:
+            self.last_sensor = self._last_sensor_at = None
+        await self._broadcast_state()
+        return self.snapshot()
+
+    async def apply_profile(self, product_id: int) -> dict:
+        """Send a product's machine parameters to the device for commissioning.
+
+        Allowed for a profile whose values are complete and valid even when they
+        are still PROVISIONAL, because homing/JOG are needed to measure them.
+        It never makes the profile READY, and batches still require READY.
+        """
+        from app.schemas.protocol import SetProfileCommand
+        from app.services.machine_profile import build_set_profile
+
+        if not self.transport:
+            raise RuntimeError("not_connected")
+        if self.source != "hardware":
+            raise RuntimeError("apply_profile_hardware_only")
+        with self.Session() as s:
+            p = s.get(Product, product_id)
+            if p is None:
+                raise LookupError("product_not_found")
+            profile = json.loads(p.profile_json or "{}")
+            payload = build_set_profile(profile, profile_id=p.id, profile_version=p.profile_version)
+            meta = {"product_id": p.id, "profile_version": p.profile_version,
+                    "calibration_status": p.calibration_status}
+        ack, _ = await self._send(SetProfileCommand(seq=self._seq(), profile=payload))
+        if not ack.ok:
+            raise RuntimeError(f"set_profile_rejected:{ack.err}")
+        self.applied_profile = {**meta, "applied_at": iso_utc(_now())}
         await self._broadcast_state()
         return self.snapshot()
 
@@ -488,7 +790,16 @@ class PackPilotService:
                 pass
         self._driver = None
 
-    def _start_driver(self, batch_id: int) -> None:
+    async def _start_driver(self, batch_id: int) -> None:
+        """Simulator only: step the simulator for one batch.
+
+        Exactly one driver exists at a time (a previous one is stopped first).
+        Hardware has no per-batch driver: the session link task is the single
+        consumer of device events and attributes them by batch id.
+        """
+        await self._stop_driver()
+        if self.source == "hardware":
+            return
         self._driver = asyncio.create_task(self._drive(batch_id))
 
     async def _drive(self, batch_id: int) -> None:
@@ -500,8 +811,12 @@ class PackPilotService:
                     await self._broadcast_events(events)
                     await self._broadcast_state()
                 state = self.device_state
-                if state in ("GATE_CLOSE_REQUIRED", "BATCH_COMPLETE", "FAULT", "PAUSED"):
+                if state in ("GATE_CLOSE_REQUIRED", "BATCH_COMPLETE", "FAULT", "PAUSED", "READY"):
                     break
+                with self.Session() as s:
+                    b = s.get(Batch, batch_id)
+                    if b is None or b.result not in LIVE_RESULTS:
+                        break  # the batch ended (stop, terminal event): this driver is done
                 await asyncio.sleep(max(self.sim_delay_ms, 1) / 1000)
         except asyncio.CancelledError:
             raise
@@ -524,6 +839,13 @@ class PackPilotService:
             if src == "hardware" and p.calibration_status != "READY":
                 # SIMULATION_ONLY / NOT_CALIBRATED / INVALID / STALE never run hardware
                 raise ValueError(f"hardware_profile_not_ready:{p.calibration_status}")
+            if src == "hardware":
+                from app.services.profile_readiness import assess_profile
+
+                check = assess_profile(json.loads(p.profile_json or "{}"))
+                if not check["ready"]:
+                    # A READY status from an older schema (e.g. boolean levels) is not enough.
+                    raise ValueError(f"hardware_profile_not_ready:{check['status']}")
             lot = lot_number or f"{'HW' if src == 'hardware' else 'SIM'}-{uuid.uuid4().hex[:6].upper()}"
             snap, snap_hash = profile_snapshot(p)
             s_snap, s_hash = sort_snapshot(p)
@@ -562,6 +884,19 @@ class PackPilotService:
         return self.get_batch(batch_id)
 
     async def begin_batch(self, batch_id: int) -> dict:
+        """Start a CREATED batch on the device: all or nothing.
+
+        Everything that can be checked is checked before the device is told
+        anything. The record becomes RUNNING only when the device accepts
+        BATCH_START (inside the ACK handler, before the events that came with
+        it). Any refusal leaves the draft CREATED; an unconfirmed start (no ACK)
+        stops the device and ends the draft as ABORTED, never RUNNING.
+        """
+        from app.schemas.protocol import BatchStopCommand, SetProfileCommand
+        from app.services.machine_profile import build_set_profile
+        from app.services.profile_readiness import assess_profile, assess_sort_profile
+        from app.services.serial_link import CommandTimeout
+
         with self.Session() as s:
             b = s.get(Batch, batch_id)
             if b is None:
@@ -582,6 +917,7 @@ class PackPilotService:
                 raise RuntimeError("not_homed")
             lot, target, pid = b.lot_number, b.target, b.product_id
             snap = json.loads(b.profile_snapshot or "{}")
+            machine_profile = None
             if self.source == "hardware":
                 # A draft keeps the snapshot it was created with; it may only start while that
                 # exact version is still the commissioned (READY) one. A STALE / re-versioned
@@ -592,46 +928,57 @@ class PackPilotService:
                     raise ValueError(f"hardware_profile_not_ready:{status}")
                 if p.profile_version != snap.get("profile_version"):
                     raise ValueError(f"profile_changed_since_batch_created:v{snap.get('profile_version')}:v{p.profile_version}")
-            b.result = "RUNNING"
-            b.started_at = _now()
-            s.commit()
-        if self.source == "hardware":
-            # Firmware must acknowledge the exact snapshot before starting
-            from app.schemas.protocol import SetProfileCommand
-            from app.services.profile_readiness import assess_profile
+                profile = dict(snap.get("profile") or {})
+                check = assess_profile(profile)
+                if not check["ready"]:
+                    raise ValueError(f"profile_not_measured:missing={','.join(check['missing'])}"
+                                     f":invalid={','.join(check['invalid'])}:unrecorded={','.join(check['unrecorded'])}")
+                sort_check = assess_sort_profile(profile)
+                if sort_check["sort_enabled"] and not sort_check["ready"]:
+                    raise ValueError(f"sort_profile_not_measured:missing={','.join(sort_check['missing'])}"
+                                     f":invalid={','.join(sort_check['invalid'])}")
+                if len(lot) > 40 or not lot.isascii() or not lot.isprintable():
+                    raise ValueError("lot_number_not_device_compatible:max_40_printable_ascii")
+                machine_profile = build_set_profile(profile, profile_id=pid, profile_version=int(snap.get("profile_version") or 1))
 
-            check = assess_profile(dict(snap.get("profile") or {}))
-            from app.services.profile_readiness import assess_sort_profile
-
-            sort_check = assess_sort_profile(dict(snap.get("profile") or {}))
-            if sort_check["sort_enabled"] and not sort_check["ready"]:
-                with self.Session() as s:
-                    b = s.get(Batch, batch_id)
-                    if b:
-                        b.result = "CREATED"
-                        s.commit()
-                raise ValueError(f"sort_profile_not_measured:missing={','.join(sort_check['missing'])}:invalid={','.join(sort_check['invalid'])}")
-            if not check["ready"]:
-                with self.Session() as s:
-                    b = s.get(Batch, batch_id)
-                    if b:
-                        b.result = "CREATED"
-                        s.commit()
-                raise ValueError(f"profile_not_measured:missing={','.join(check['missing'])}")
-            profile = dict(snap.get("profile") or {})
-            profile.update({"id": pid, "profile_id": pid, "profile_version": snap.get("profile_version"),
-                            "sku": snap.get("sku"), "ring_id": snap.get("ring_id")})
-            ack, _ = await self._send(SetProfileCommand(seq=self._seq(), profile=profile), batch_id=batch_id)
+        if machine_profile is not None:
+            try:
+                ack, _ = await self._send(SetProfileCommand(seq=self._seq(), profile=machine_profile))
+            except Exception as e:  # noqa: BLE001 - timeout / link loss: nothing started
+                raise RuntimeError(f"set_profile_failed:{e}") from e
             if not ack.ok:
-                raise RuntimeError(ack.err or "set_profile_rejected")
-        ack, _ = await self._send(BatchStartCommand(seq=self._seq(), batch=lot, target=target, profile_id=pid), batch_id=batch_id)
-        if not ack.ok:
+                raise RuntimeError(f"set_profile_rejected:{ack.err}")
+            self.applied_profile = {"product_id": pid, "profile_version": snap.get("profile_version"),
+                                    "calibration_status": "READY", "applied_at": iso_utc(_now())}
+
+        def mark_running() -> None:
             with self.Session() as s:
                 b = s.get(Batch, batch_id)
-                b.result = "CREATED"  # type: ignore[union-attr]
+                b.result = "RUNNING"  # type: ignore[union-attr]
+                b.started_at = _now()  # type: ignore[union-attr]
                 s.commit()
+
+        try:
+            ack, _ = await self._send(BatchStartCommand(seq=self._seq(), batch=lot, target=target, profile_id=pid),
+                                      batch_id=batch_id, on_ack=mark_running)
+        except CommandTimeout as e:
+            # The device may or may not have started: stop it, never leave RUNNING.
+            try:
+                await self._send(BatchStopCommand(seq=self._seq(), batch=lot), batch_id=batch_id)
+            except Exception:  # noqa: BLE001
+                pass
+            with self.Session() as s:
+                b = s.get(Batch, batch_id)
+                _abort_record(b)  # type: ignore[arg-type]
+                b.reject_reason = "BATCH_START_UNCONFIRMED"  # type: ignore[union-attr]
+                s.commit()
+            await self._broadcast_state()
+            raise RuntimeError(f"batch_start_unconfirmed:{e}") from e
+        except Exception as e:  # noqa: BLE001 - link loss before any ACK: nothing started
+            raise RuntimeError(f"batch_start_failed:{e}") from e
+        if not ack.ok:
             raise RuntimeError(ack.err or "batch_start_rejected")
-        self._start_driver(batch_id)
+        await self._start_driver(batch_id)
         await self._broadcast_state()
         return self.get_batch(batch_id)
 
@@ -653,7 +1000,7 @@ class PackPilotService:
                                   on_ack=record_gate_closed)
         if not ack.ok:
             raise RuntimeError(ack.err or "gate_closed_rejected")
-        self._start_driver(batch_id)
+        await self._start_driver(batch_id)
         await self._broadcast_state()
         return self.get_batch(batch_id)
 
@@ -699,7 +1046,7 @@ class PackPilotService:
             b = s.get(Batch, batch_id)
             b.result = "RUNNING"  # type: ignore[union-attr]
             s.commit()
-        self._start_driver(batch_id)
+        await self._start_driver(batch_id)
         return self.get_batch(batch_id)
 
     def commission_product(self, product_id: int, technician: str, evidence_note: str, confirmed: bool) -> dict:
@@ -713,6 +1060,10 @@ class PackPilotService:
             raise RuntimeError("commissioning_requires_connected_hardware:not_connected")
         if self.source != "hardware":
             raise RuntimeError(f"commissioning_requires_connected_hardware:{self.source}")
+        ident = self.device_identity() or {}
+        if str(ident.get("board") or "").upper().startswith("VIRTUAL") and not self.allow_virtual_commissioning:
+            # The firmware host build is a simulation: it can never attest a measurement.
+            raise RuntimeError("commissioning_requires_physical_hardware:virtual_board")
         if not confirmed:
             raise ValueError("technician_confirmation_required")
         if not technician.strip() or not evidence_note.strip():
@@ -724,10 +1075,18 @@ class PackPilotService:
             profile = json.loads(p.profile_json or "{}")
             check = assess_profile(profile)
             if not check["ready"]:
-                raise ValueError(f"profile_not_measured:missing={','.join(check['missing'])}:invalid={','.join(check['invalid'])}")
+                raise ValueError(f"profile_not_measured:missing={','.join(check['missing'])}:invalid={','.join(check['invalid'])}"
+                                 f":unrecorded={','.join(check.get('unrecorded', []))}")
+            from app.services.profile_readiness import assess_sort_profile
+
+            sort_check = assess_sort_profile(profile)
+            if sort_check["sort_enabled"] and not sort_check["ready"]:
+                raise ValueError(f"sort_profile_not_measured:missing={','.join(sort_check['missing'])}"
+                                 f":invalid={','.join(sort_check['invalid'])}:unrecorded={','.join(sort_check['unrecorded'])}")
             profile["commissioned_at"] = _now().isoformat()
             profile["commissioned_by"] = technician
             profile["commissioning_evidence"] = evidence_note
+            profile["commissioned_device"] = {k: ident.get(k) for k in ("device_id", "fw", "board")}
             p.profile_json = json.dumps(profile)
             p.calibration_status = "READY"
             s.commit()

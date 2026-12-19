@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { AlertTriangle, Info, Play, Square } from 'lucide-react'
 import type { Batch, Product, Snapshot } from '../../types/api'
 import { StatusBadge } from '../../components/StatusBadge'
-import { Commissioning } from '../products/Commissioning'
+import { Commissioning, type MachineControls } from '../products/Commissioning'
+import { InterlockReasons } from '../machine/Interlocks'
 import { pocketLabel } from '../../lib/pocket'
 import { Button, buttonClass } from '../../components/ui/Button'
 import { EmptyState, PageHeader, Panel } from '../../components/ui/Panel'
@@ -37,6 +38,8 @@ interface Props {
   onReset?: () => Promise<unknown>
   /** U3a: persisted item cycles of one batch (by batch id), for batches the device is no longer running. */
   loadItems?: (batchId: number) => Promise<ItemCycle[]>
+  /** Hardware commissioning: apply profile, HOME, bounded JOG. */
+  machine?: MachineControls
 }
 
 interface WorkflowInput {
@@ -81,7 +84,7 @@ export function workflowSteps(w: WorkflowInput): Step[] {
   })
 }
 
-export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome, pending, runAction, onSaveProfile, onCommission, onReset, loadItems }: Props) {
+export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome, pending, runAction, onSaveProfile, onCommission, onReset, loadItems, machine }: Props) {
   const [draftProductId, setProductId] = useState<number>(1)
   const [draftTarget, setTarget] = useState<string>('5')
   // U8: while a batch is held, its own product and target are shown (fields are disabled).
@@ -150,6 +153,7 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
             <span className="text-helper text-ink-2">Home the wheel{homed ? ' — done' : ''}, create the batch, then confirm the manual hopper gate is open.</span>
           </div>
           {faultUnresolved && <p className="mt-2 text-helper font-semibold text-bad">Reset the fault before homing.</p>}
+          {connected && snapshot?.source === 'hardware' && <InterlockReasons snapshot={snapshot} control="home" label="Home" />}
 
           <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <div>
@@ -159,6 +163,7 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
                 <Play size={18} aria-hidden /> Start batch
               </button>
               <p id="start-requirements" className="mt-1.5 text-helper text-ink-2">Requires connected + homed + gate open + valid target. Nothing starts automatically.</p>
+              {connected && snapshot?.source === 'hardware' && <InterlockReasons snapshot={snapshot} control="start" label="Start" />}
             </div>
             <div>
               {canStop && displayed ? (
@@ -202,7 +207,8 @@ export function RunBatch({ snapshot, products, batch, setBatch, actions, onHome,
 
       {onSaveProfile && onCommission && (
         <Commissioning product={product} pending={pending} source={connected ? snapshot?.source : null}
-          runAction={runAction} onSaveProfile={onSaveProfile} onCommission={onCommission} />
+          runAction={runAction} onSaveProfile={onSaveProfile} onCommission={onCommission}
+          snapshot={snapshot} machine={machine} />
       )}
     </div>
   )

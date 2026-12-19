@@ -76,6 +76,24 @@ def test_ring_change_invalidates_and_creates_a_version(client):
     assert p["profile"]["superseded_commissioning"]["changed"] == ["ring_id"]
 
 
+def test_changed_value_without_new_record_cannot_be_recommissioned(client):
+    ready = commission(client, MEASURED)
+    p = client.put("/api/products/1", json={"profile": {**ready["profile"], "exit_timeout_ms": 2100}}).json()
+    assert p["calibration_status"] == "STALE"
+    assert p["profile"]["calibration_records"]["exit_timeout_ms"]["status"] == "PROVISIONAL"
+    assert p["readiness"]["status"] == "PROVISIONAL" and p["readiness"]["unrecorded"] == ["exit_timeout_ms"]
+    r = client.post("/api/products/1/commission", json={"technician": "t", "evidence_note": "e", "confirmed": True})
+    assert r.status_code == 422 and "unrecorded=exit_timeout_ms" in r.text
+
+
+def test_records_are_stamped_with_value_and_device_identity(client):
+    ready = commission(client, MEASURED)
+    rec = ready["profile"]["calibration_records"]["steps_per_rev"]
+    assert rec["value"] == 2048 and rec["unit"] == "steps" and rec["status"] == "MEASURED"
+    assert rec["source"] == "hardware" and rec["device_id"] == "SIMULATOR" and rec["recorded_at"]
+    assert ready["profile"]["commissioned_device"]["device_id"] == "SIMULATOR"
+
+
 def test_not_ready_profiles_keep_their_status(client):
     p = client.put("/api/products/1", json={"profile": MEASURED}).json()
     assert p["calibration_status"] == "SIMULATION_ONLY"
@@ -87,7 +105,11 @@ def test_stale_blocks_hardware_and_drafts_keep_their_snapshot(client):
     draft = client.post("/api/batches/start", json={"product_id": 1, "target": 3}).json()
     assert client.post(f"/api/batches/{draft['id']}/gate-open-confirm").status_code == 200
 
-    stale = client.put("/api/products/1", json={"profile": {**ready["profile"], "index_settle_ms": 75}}).json()
+    # The technician re-measures one value and records it (a value change alone stays PROVISIONAL).
+    remeasured = {**ready["profile"]["calibration_records"],
+                  "index_settle_ms": {"status": "MEASURED", "method": "re-measured", "evidence": "pytest", "technician": "tech-a"}}
+    stale = client.put("/api/products/1", json={"profile": {**ready["profile"], "index_settle_ms": 75,
+                                                            "calibration_records": remeasured}}).json()
     assert stale["calibration_status"] == "STALE"
     # a draft created under the READY version cannot begin once that READY is superseded
     r = client.post(f"/api/batches/{draft['id']}/begin")

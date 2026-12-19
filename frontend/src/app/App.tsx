@@ -45,6 +45,7 @@ export function App() {
   const [ports, setPorts] = useState<{ port: string; description: string }[]>([])
   const [selectedPort, setSelectedPort] = useState('')
   const wsRef = useRef<WebSocket | null>(null)
+  const lastKey = useRef('')
   // Presentation-only: mobile navigation drawer.
   const [navOpen, setNavOpen] = useState(false)
   const navCloseRef = useRef<HTMLButtonElement | null>(null)
@@ -120,7 +121,11 @@ export function App() {
           if (data.type === 'snapshot') {
             setSnapshot(data)
             reconcileBatch(data.batch)
-            void refresh()
+            // Periodic telemetry snapshots (heartbeat age, sensors) do not reload lists;
+            // a change of state, batch or counts does.
+            const key = JSON.stringify([data.connected, data.state, data.batch?.id, data.batch?.result,
+              data.batch?.inspected_count, data.batch?.exit_count, data.applied_profile?.profile_version])
+            if (key !== lastKey.current) { lastKey.current = key; void refresh() }
           } else if (data.type === 'event' && data.event_type) {
             setEvents((prev) => [...prev.slice(-49), { event_type: data.event_type!, payload: data.payload ?? {} }])
           }
@@ -129,7 +134,13 @@ export function App() {
       ws.onclose = () => { if (!closed) setTimeout(connect, 1500) }
     }
     connect()
-    return () => { closed = true; wsRef.current?.close() }
+    // Fallback while the WebSocket is down: keep the device snapshot (heartbeat age) fresh.
+    const poll = setInterval(() => {
+      if (wsRef.current?.readyState !== WebSocket.OPEN) {
+        api.device().then((d) => { setSnapshot(d); setBackendOk(true) }).catch(() => setBackendOk(false))
+      }
+    }, 2000)
+    return () => { closed = true; clearInterval(poll); wsRef.current?.close() }
   }, [refresh, reconcileBatch])
 
   const runAction = useCallback(async (name: string, fn: () => Promise<unknown>) => {
@@ -333,9 +344,11 @@ export function App() {
             <RunBatch snapshot={snapshot} products={products} batch={batch} setBatch={holdBatch}
               actions={{ create: api.createBatch, gateOpen: api.gateOpen, begin: api.begin, gateClosed: api.gateClosed, stop: api.stop }}
               onHome={async () => { await api.home() }} onReset={api.reset} loadItems={loadBatchItems} pending={pending} runAction={runAction}
-              onSaveProfile={api.updateProfile} onCommission={api.commission} />
+              onSaveProfile={api.updateProfile} onCommission={api.commission}
+              machine={{ apply: api.applyProfile, home: api.home, jog: api.jog }} />
           )}
-          {page === 'live' && <LiveState snapshot={snapshot} events={events} />}
+          {page === 'live' && <LiveState snapshot={snapshot} events={events} pending={pending}
+            onDiag={(on) => void runAction('diag', () => api.diag(on))} />}
           {page === 'batches' && <RecentBatches batches={batches} products={products} />}
         </main>
       </div>

@@ -25,3 +25,7 @@ Thumbs.db
 .vscode/
 
 *.tsbuildinfo
+
+# Firmware host-test / virtual-device build output
+firmware/test/host/build/
+.pio/

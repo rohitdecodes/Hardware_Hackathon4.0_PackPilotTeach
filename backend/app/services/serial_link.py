@@ -92,7 +92,10 @@ class SerialLink:
             pass
         if self._reader and self._reader.is_alive() and threading.current_thread() is not self._reader:
             self._reader.join(timeout=1.0)
-        # Fail any waiters rather than leaving them hanging
+        self._fail_pending()
+
+    def _fail_pending(self) -> None:
+        """Wake every command waiting for an ACK: the link is gone, none will come."""
         with self._pending_lock:
             for p in self._pending.values():
                 p.event.set()
@@ -108,6 +111,7 @@ class SerialLink:
                 self.connected = False
                 self.disconnect_reason = f"read_error:{e}"
                 self._running = False
+                self._fail_pending()
                 break
             if not chunk:
                 # A closed/EOF stream signals disconnect; a timeout
@@ -116,6 +120,7 @@ class SerialLink:
                     self.connected = False
                     self.disconnect_reason = "stream_closed"
                     self._running = False
+                    self._fail_pending()
                     break
                 time.sleep(0.01)
                 continue

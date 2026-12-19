@@ -20,6 +20,7 @@ class CommandType(str, Enum):
     JOG = "JOG"
     DIAG_STREAM = "DIAG_STREAM"
     CAL_RUN = "CAL_RUN"
+    PING = "PING"
 
 
 class EventType(str, Enum):
@@ -47,6 +48,7 @@ class EventType(str, Enum):
     HB = "HB"
     CAL_RESULT = "CAL_RESULT"
     SENSOR_RAW = "SENSOR_RAW"
+    PROTOCOL_ERROR = "PROTOCOL_ERROR"
 
 
 class ItemClassification(str, Enum):
@@ -70,6 +72,7 @@ class MachineState(str, Enum):
     DISCONNECTED = "DISCONNECTED"
     BOOT = "BOOT"
     HOMING = "HOMING"
+    JOGGING = "JOGGING"
     READY = "READY"
     TEACH = "TEACH"
     RUNNING = "RUNNING"
@@ -155,12 +158,19 @@ class CalRunCommand(CommandBase):
     n: int = Field(gt=0)
 
 
+class PingCommand(CommandBase):
+    """Host keep-alive. Firmware with the ``host_watchdog`` capability halts
+    and faults (HOST_LINK_LOST) when a host that has pinged goes silent while
+    the machine is moving or a batch is active."""
+    type: Literal["PING"] = "PING"
+
+
 Command = Annotated[
     Union[
         HelloCommand, HomeCommand, SetProfileCommand, BatchStartCommand,
         BatchStopCommand, ResumeCommand, GateOpenConfirmCommand,
         GateClosedConfirmCommand, ResetFaultCommand, PurgeCommand,
-        JogCommand, DiagStreamCommand, CalRunCommand,
+        JogCommand, DiagStreamCommand, CalRunCommand, PingCommand,
     ],
     Field(discriminator="type"),
 ]
@@ -189,6 +199,10 @@ class DeviceReadyEvent(EventBase):
     hardware_revision: str | None = None
     protocol_version: int | None = None
     capabilities: list[str] = Field(default_factory=list)
+    homed: bool | None = None  # final firmware: truthful homing reference state
+
+
+Level = Literal["HIGH", "LOW"]
 
 
 class StateEvent(EventBase):
@@ -196,6 +210,7 @@ class StateEvent(EventBase):
     state: MachineState
     batch: str | None = None
     pocket: int | None = Field(default=None, ge=0, le=7)
+    homed: bool | None = None
 
 
 class HomeStartedEvent(EventBase):
@@ -204,7 +219,8 @@ class HomeStartedEvent(EventBase):
 
 class HomeDoneEvent(EventBase):
     type: Literal["HOME_DONE"] = "HOME_DONE"
-    steps_per_rev: int | None = None  # simulated value in Phase 1; never physical calibration
+    steps_per_rev: int | None = None  # the applied profile value, echoed (never a measurement)
+    steps_taken: int | None = Field(default=None, ge=0)  # steps the firmware drove during this HOME
 
 
 class HomeTimeoutEvent(EventBase):
@@ -280,6 +296,8 @@ class ExtraExitEvent(EventBase):
     type: Literal["EXTRA_EXIT"] = "EXTRA_EXIT"
     batch: str
     pulse_ms: int = Field(ge=0)
+    phase: str | None = None  # firmware run phase (or FAULT/PAUSED) when the pulse ended
+    in_flight: int | None = Field(default=None, ge=0)
 
 
 class GateCloseRequiredEvent(EventBase):
@@ -343,6 +361,9 @@ class HeartbeatEvent(EventBase):
     uptime_s: int = Field(ge=0)
     gate_state: str = "unknown"
     in_flight: int = Field(ge=0)
+    homed: bool | None = None
+    profile_id: int | None = None
+    fault: str | None = None  # latched fault code, if any
 
 
 class CalResultEvent(EventBase):
@@ -352,11 +373,24 @@ class CalResultEvent(EventBase):
 
 
 class SensorRawEvent(EventBase):
+    """Raw electrical levels are always reported by the final firmware; the
+    active/inactive booleans only once a profile with measured active levels
+    is applied (T1 firmware sent booleans only)."""
     type: Literal["SENSOR_RAW"] = "SENSOR_RAW"
-    ir1: bool
-    ir2: bool
-    home: bool
-    feeler: bool
+    ir1: bool | None = None
+    ir2: bool | None = None
+    home: bool | None = None
+    feeler: bool | None = None
+    ir1_level: Level | None = None
+    ir2_level: Level | None = None
+    home_level: Level | None = None
+    feeler_level: Level | None = None
+
+
+class ProtocolErrorEvent(EventBase):
+    """A host frame the device could not correlate to a command seq."""
+    type: Literal["PROTOCOL_ERROR"] = "PROTOCOL_ERROR"
+    code: str
 
 
 Event = Annotated[
@@ -367,7 +401,7 @@ Event = Annotated[
         NoExitTimeoutEvent, ExtraExitEvent, GateCloseRequiredEvent,
         DrainFinalItemEvent, FaultEvent, FaultResetEvent,
         BatchProgressEvent, BatchPassEvent, BatchRejectEvent,
-        HeartbeatEvent, CalResultEvent, SensorRawEvent,
+        HeartbeatEvent, CalResultEvent, SensorRawEvent, ProtocolErrorEvent,
     ],
     Field(discriminator="type"),
 ]

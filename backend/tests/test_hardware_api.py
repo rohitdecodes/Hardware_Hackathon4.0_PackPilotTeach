@@ -20,9 +20,14 @@ def client(tmp_path):
         yield c
 
 
-MEASURED = {"steps_per_rev": 2048, "index_settle_ms": 50, "ir1_active_level": True,
-            "ir2_min_pulse_ms": 10, "ir2_max_pulse_ms": 100, "exit_timeout_ms": 2000,
-            "feeler_active_level": True, "max_empty_run": 3}
+# Test fixture values for the fake serial device (a simulator); not hardware values.
+_MACHINE = {"steps_per_rev": 2048, "home_offset_steps": 0, "index_direction": "CW", "step_interval_us": 1500,
+            "index_settle_ms": 50, "home_drift_tolerance_steps": 16,
+            "ir1_active_level": "LOW", "ir2_active_level": "LOW", "home_active_level": "LOW",
+            "feeler_active_level": "LOW", "ir1_debounce_ms": 5, "home_debounce_ms": 5, "feeler_debounce_ms": 5,
+            "ir2_min_pulse_ms": 10, "ir2_max_pulse_ms": 100, "exit_timeout_ms": 2000, "max_empty_run": 3}
+MEASURED = {**_MACHINE, "calibration_records": {
+    k: {"status": "MEASURED", "method": "fixture", "evidence": "pytest", "technician": "test-tech"} for k in _MACHINE}}
 
 
 def mark_ready(client):

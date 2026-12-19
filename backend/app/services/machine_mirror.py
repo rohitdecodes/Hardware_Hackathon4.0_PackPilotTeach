@@ -24,6 +24,16 @@ class MachineMirror:
         self._seq_pocket: dict[int, int] = {}
         self._classified: set[int] = set()
         self._draining = False
+        self.last_fault_code: str | None = None
+
+    def _apply_homed(self, homed: bool | None) -> None:
+        """Final firmware reports its homing reference; a device that is not
+        homed has no known pocket, whatever an earlier event said."""
+        if homed is None:
+            return
+        self.view.homed = bool(homed)
+        if not homed:
+            self.view.pocket = None
 
     def reset_session(self) -> None:
         self.__init__()
@@ -38,6 +48,10 @@ class MachineMirror:
         t = ev.type
         if t == "DEVICE_READY":
             v.state = ev.state  # type: ignore[attr-defined]
+            if getattr(ev, "homed", None) is not None:
+                v.homed = bool(ev.homed)  # type: ignore[attr-defined]
+                if not v.homed:
+                    v.pocket = None
             v.fw = ev.fw  # type: ignore[attr-defined]
             v.device_id = getattr(ev, "device_id", None)
             v.board = getattr(ev, "board", None)
@@ -50,6 +64,7 @@ class MachineMirror:
             v.state = ev.state  # type: ignore[attr-defined]
             if getattr(ev, "pocket", None) is not None:
                 v.pocket = ev.pocket  # type: ignore[attr-defined]
+            self._apply_homed(getattr(ev, "homed", None))
         elif t == "HOME_STARTED":
             v.state = MachineState.HOMING
         elif t == "HOME_DONE":
@@ -192,4 +207,8 @@ class MachineMirror:
             if getattr(ev, "pocket", None) is not None:
                 v.pocket = ev.pocket  # type: ignore[attr-defined]
             v.in_flight = ev.in_flight  # type: ignore[attr-defined]
+            self._apply_homed(getattr(ev, "homed", None))
+            self.last_fault_code = getattr(ev, "fault", None)
+        elif t == "PROTOCOL_ERROR":
+            pass  # surfaced as a protocol warning by the service
         # SENSOR_RAW / CAL_RESULT / FEELER_TRIP: recorded elsewhere, no counts
