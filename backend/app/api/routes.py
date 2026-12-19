@@ -5,7 +5,9 @@ import json
 from fastapi import APIRouter, HTTPException, Request
 
 from app.db.models import Product
-from app.schemas.api import BatchStartRequest, CommissionRequest, ConnectRequest, ProductCreate, ProductUpdate
+from app.schemas.api import (
+    BatchStartRequest, CommissionRequest, ConnectRequest, DiagRequest, JogRequest, ProductCreate, ProductUpdate,
+)
 from app.services.device import HardwareNotAvailableInPhase1
 
 router = APIRouter(prefix="/api")
@@ -73,6 +75,31 @@ async def home(req: Request):
 async def reset(req: Request):
     try:
         return await svc(req).reset()
+    except Exception as e:
+        raise err(e) from e
+
+
+@router.post("/device/jog")
+async def jog(req: Request, body: JogRequest):
+    try:
+        return await svc(req).jog(body.pockets)
+    except Exception as e:
+        raise err(e) from e
+
+
+@router.post("/device/diag")
+async def diag(req: Request, body: DiagRequest):
+    try:
+        return await svc(req).set_diag(body.on)
+    except Exception as e:
+        raise err(e) from e
+
+
+@router.post("/products/{product_id}/apply")
+async def apply_profile(req: Request, product_id: int):
+    """Send the product's machine parameters to the connected device (commissioning)."""
+    try:
+        return await svc(req).apply_profile(product_id)
     except Exception as e:
         raise err(e) from e
 
@@ -149,7 +176,7 @@ def update_product(req: Request, product_id: int, body: ProductUpdate):
             p.active = body.active
         # New version on every profile save; READY never survives a calibration-affecting change.
         from app.services.profile_versioning import apply_profile_update
-        apply_profile_update(p, profile=body.profile, ring_id=body.ring_id)
+        apply_profile_update(p, profile=body.profile, ring_id=body.ring_id, device=s.device_identity())
         db.commit()
         db.refresh(p)
         from app.services.app_service import product_dict

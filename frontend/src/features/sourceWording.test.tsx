@@ -87,15 +87,29 @@ describe('Live State', () => {
     expect(sensors.querySelector('dl')).toBeNull()
   })
 
+  test('live hardware sample shows pin level, active interpretation and freshness', () => {
+    const sensors = { ir1_level: 'LOW', ir2_level: 'HIGH', home_level: 'HIGH', feeler_level: 'HIGH', ir1: true, ir2: false, home: false, feeler: false, age_s: 0.08, stale: false } as const
+    const { rerender } = render(<LiveState snapshot={hwSnap({ diag_on: true, sensors })} events={[]} />)
+    const panel = screen.getByRole('region', { name: 'Sensors' })
+    expect(panel).toHaveTextContent('Live — sample 80 ms old (10 Hz stream).')
+    expect(panel).toHaveTextContent('IR1 (inspect)ACTIVEpin LOW')
+    expect(panel).toHaveTextContent('IR2 (exit)inactivepin HIGH')
+    rerender(<LiveState snapshot={hwSnap({ diag_on: true, sensors: { ...sensors, age_s: 2.4, stale: true } })} events={[]} />)
+    expect(screen.getByRole('region', { name: 'Sensors' })).toHaveTextContent('STALE — last sample 2.4 s ago.')
+    const levelsOnly = { ir1_level: 'LOW', ir2_level: 'HIGH', home_level: 'HIGH', feeler_level: 'HIGH', age_s: 0.1, stale: false } as const
+    rerender(<LiveState snapshot={hwSnap({ diag_on: true, sensors: levelsOnly })} events={[]} />)
+    expect(screen.getByRole('region', { name: 'Sensors' })).toHaveTextContent('Pin levels only: no profile with sensor active levels is applied')
+  })
+
   test('sensor values appear only from a received SENSOR_RAW event', () => {
     const raw = { event_type: 'SENSOR_RAW', payload: { type: 'SENSOR_RAW', ir1: true, ir2: false, home: true, feeler: false } }
     const { rerender } = render(<LiveState snapshot={hwSnap()} events={[raw, { event_type: 'HB', payload: {} }]} />)
     const sensors = screen.getByRole('region', { name: 'Sensors' })
     expect(sensors).toHaveTextContent('Latest raw reading (SENSOR_RAW) from the device.')
-    expect(sensors).toHaveTextContent('IR1 (inspect)true')
-    expect(sensors).toHaveTextContent('IR2 (exit)false')
-    expect(sensors).toHaveTextContent('Home switchtrue')
-    expect(sensors).toHaveTextContent('Feelerfalse')
+    expect(sensors).toHaveTextContent('IR1 (inspect)ACTIVE')
+    expect(sensors).toHaveTextContent('IR2 (exit)inactive')
+    expect(sensors).toHaveTextContent('Home switchACTIVE')
+    expect(sensors).toHaveTextContent('Feelerinactive')
     // After disconnect the same reading is explicitly marked stale.
     rerender(<LiveState snapshot={hwSnap({ connected: false })} events={[raw]} />)
     expect(screen.getByRole('region', { name: 'Sensors' })).toHaveTextContent(/before disconnect — stale/)

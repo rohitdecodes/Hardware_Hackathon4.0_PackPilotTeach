@@ -22,9 +22,14 @@ SORT_PROFILE_FIELDS = {
 
 M3_PROFILE = {
     "name": "M3 hex nut", "sku": "M3-HEX-NUT", "ring_id": "M3-A",
-    "steps_per_rev": None, "index_settle_ms": None, "ir1_active_level": None,
-    "ir2_min_pulse_ms": None, "ir2_max_pulse_ms": None, "exit_timeout_ms": None,
-    "feeler_active_level": None, "max_empty_run": None,
+    # Machine parameters (frozen SET_PROFILE schema, app/services/machine_profile.py).
+    # None = NOT MEASURED. Nothing here is a default: every value comes from H7.
+    "steps_per_rev": None, "home_offset_steps": None, "index_direction": None,
+    "step_interval_us": None, "index_settle_ms": None, "home_drift_tolerance_steps": None,
+    "ir1_active_level": None, "ir2_active_level": None, "home_active_level": None,
+    "feeler_active_level": None, "ir1_debounce_ms": None, "home_debounce_ms": None,
+    "feeler_debounce_ms": None, "ir2_min_pulse_ms": None, "ir2_max_pulse_ms": None,
+    "exit_timeout_ms": None, "max_empty_run": None, "calibration_records": {},
     "target_min": 1, "target_max": None, "taught_at": None,
     "weight_check_enabled": False, "unit_weight_g": None,
     **SORT_PROFILE_FIELDS,
