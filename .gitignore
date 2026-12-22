@@ -50,3 +50,18 @@ t1-logs/
 
 # Raw hardware handover package (curated deliverables live in hardware/, cad/ and media/)
 /PackPilot_Hardware_Handover/
+
+# Local master reference documents (working notes, never committed)
+/PackPilot_Teach_Hardware_Master.md
+/PackPilot_Teach_Software_Master.md
+
+# Internal development files removed from the public repository (local copies kept here)
+/local-development/
+
+# Local bench tooling and raw hand-over drops (curated copies live in cad/, hardware/ and media/)
+/scripts/hardware/
+/FIle/
+/3d model .step files/
+/Gerber_PCB1_Sudarshna/
+/Core Team.jpeg
+/Project.jpeg

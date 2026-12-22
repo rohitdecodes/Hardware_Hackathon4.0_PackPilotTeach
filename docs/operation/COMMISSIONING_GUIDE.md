@@ -1,13 +1,16 @@
 # Commissioning guide — H6 (approved) and H7 (calibration)
 
 ## H6 — approved
-The hardware team approved H6 on 2026-12-19 (`H6_APPROVAL.md`, reference
+The hardware team approved H6 on 2026-12-19 (reference
 `H6-HWTEAM-2026-12-19`). The final firmware is built with motor, servo and
-feeler-divert outputs enabled under that approval. H6 is not repeated here.
+feeler-divert outputs enabled under that approval
+([output gates](../../firmware/docs/FIRMWARE_BUILD.md#configuration-as-shipped)).
+H6 is not repeated here.
 
 ## Starting point: PROVISIONAL, not measured
-After flashing, the board boots with the T1 provisional defaults (table in
-`HARDWARE_HANDOFF.md`). No value in that table is measured.
+After flashing, the board boots with the T1 provisional defaults
+([table](../../firmware/docs/FIRMWARE_BUILD.md#provisional-boot-profile)). No
+value in that table is measured.
 
 Use them only for **supervised commissioning moves**: HOME and single JOG
 steps, with a technician at the machine and the power isolation within reach.

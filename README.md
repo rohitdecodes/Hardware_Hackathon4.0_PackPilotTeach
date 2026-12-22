@@ -897,9 +897,8 @@ none of the verification records above cover its operation.
 ├── shared/protocol/             USB protocol v1 specification and examples
 ├── docs/
 │   ├── development/             Local setup
-│   └── operation/               Operator, commissioning and hardware guides, screenshots
-├── scripts/                     Dev / test launchers and end-to-end tests
-└── design-references/           UI concept images (illustrative only)
+│   └── operation/               Operator and commissioning guides, screenshots
+└── scripts/                     Dev / test launchers and end-to-end tests
 ```
 
 ## Further documentation
@@ -915,4 +914,3 @@ none of the verification records above cover its operation.
 | [`docs/development/LOCAL_SETUP.md`](docs/development/LOCAL_SETUP.md) | Developer setup, database and simulator scenarios |
 | [`docs/operation/OPERATOR_GUIDE.md`](docs/operation/OPERATOR_GUIDE.md) | Operator runbook and fault codes |
 | [`docs/operation/COMMISSIONING_GUIDE.md`](docs/operation/COMMISSIONING_GUIDE.md) | Teaching a product on the machine |
-| [`docs/operation/HARDWARE_HANDOFF.md`](docs/operation/HARDWARE_HANDOFF.md) | Hardware-team handoff |

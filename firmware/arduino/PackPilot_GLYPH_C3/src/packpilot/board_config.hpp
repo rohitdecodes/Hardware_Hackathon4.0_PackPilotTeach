@@ -7,7 +7,7 @@
 // (firmware/legacy/t1). Stage T1 (2026-12-18) bench-verified on the real
 // board: USB CDC link, and that the IR1 (GPIO0), IR2 (GPIO3), home (GPIO20)
 // and feeler (GPIO2) inputs react. The hardware team's H6 safety approval
-// (2026-12-19, docs/operation/H6_APPROVAL.md) covers the outputs: ULN2003
+// (2026-12-19, reference H6-HWTEAM-2026-12-19) covers the outputs: ULN2003
 // IN1-IN4 on GPIO4-7, servo on GPIO10, and feeler divert. See
 // firmware/docs/PIN_MAP.md.
 //
@@ -60,12 +60,12 @@ inline constexpr bool kFeelerSafeDivertApproved = false;
 inline constexpr char kH6SignoffRef[] = "";
 #else
 // Final configuration. Gates opened under the hardware team's H6 approval of
-// 2026-12-19, recorded in docs/operation/H6_APPROVAL.md (no external
-// certificate is held in this repository).
+// 2026-12-19, reference H6-HWTEAM-2026-12-19 (no external certificate is
+// held in this repository).
 inline constexpr bool kAllowMotorOutputs = true;          // H6 approved
 inline constexpr bool kAllowServoOutputs = true;          // H6 approved
 inline constexpr bool kFeelerSafeDivertApproved = true;   // H6 approved (REJECT route for a double stack)
-inline constexpr char kH6SignoffRef[] = "H6-HWTEAM-2026-12-19 docs/operation/H6_APPROVAL.md";
+inline constexpr char kH6SignoffRef[] = "H6-HWTEAM-2026-12-19";
 #endif
 inline constexpr char kBoardName[] = "PCBCupid_GLYPH_C3";
 inline constexpr char kHardwareRevision[] = "carrier_v1_breadboard_compat";
