@@ -9,7 +9,7 @@ The final folder is self-contained, with no external libraries:
 ```
 PackPilot_GLYPH_C3/
   PackPilot_GLYPH_C3.ino          entry point (setup/loop delegate to src/packpilot)
-  src/packpilot/board_config.hpp   pins + output gates (H6: docs/operation/H6_APPROVAL.md)
+  src/packpilot/board_config.hpp   pins + output gates (H6 sign-off reference: kH6SignoffRef)
   src/packpilot/provisional_profile.hpp   PROVISIONAL boot values (T1 defaults)
   src/packpilot/firmware.hpp / firmware.cpp   protocol, motion, inspection, sorting, faults
   src/packpilot/machine_core.hpp   pure decision logic (classification, ring maths)
@@ -26,8 +26,8 @@ Controller: PCBCupid GLYPH C3 (ESP32-C3-MINI-1-N4), USB-C native USB CDC,
 | `kFeelerSafeDivertApproved` | **true** | same |
 | `kProvisionalBootProfile` | **true** | T1 provisional defaults; supervised HOME / JOG only |
 
-- The boot profile is PROVISIONAL (`profile_id` 0): see the table in
-  `docs/operation/HARDWARE_HANDOFF.md`.
+- The boot profile is PROVISIONAL (`profile_id` 0): see
+  [PROVISIONAL boot profile](#provisional-boot-profile) below.
 - `BATCH_START` is refused on it (`profile_provisional`). Sorting is off
   because no servo pulse has been measured.
 - A batch needs a profile applied by the dashboard, and the dashboard requires
@@ -38,6 +38,45 @@ Controller: PCBCupid GLYPH C3 (ESP32-C3-MINI-1-N4), USB-C native USB CDC,
   - a fault reset is refused while IR2, the feeler or a stuck home switch is
     still active;
   - motion timeout, home timeout and stuck-switch detection.
+
+## PROVISIONAL boot profile
+Source: `src/packpilot/provisional_profile.hpp`. All values come unchanged
+from the T1 sketch's "PROVISIONAL DEFAULTS". **None is measured.** They are
+for supervised HOME / JOG only. Batches are refused on them, and sorting is
+off. The first valid `SET_PROFILE` replaces them; only a reboot restores them.
+
+| Parameter | Provisional value | Source |
+|---|---|---|
+| steps_per_rev | 4096 | T1 (labelled "nominal") |
+| home_offset_steps | 0 | T1 |
+| index_direction | CW (IN1→IN4 sequence) | T1 |
+| step_interval_us | 1500 | T1 fixed step timing |
+| index_settle_ms | 120 | T1 |
+| IR1 / IR2 / home / feeler active level | LOW / LOW / LOW / LOW | T1 |
+| ir1 / home / feeler debounce | 0 ms (none) | T1 had no debounce |
+| ir2_min_pulse_ms / ir2_max_pulse_ms | 15 / 500 | T1 |
+| exit_timeout_ms | 1200 | T1 |
+| max_empty_run | 10 | T1 |
+| sort_pwm_hz / sort_clear_ms | 50 / 150 | T1 (recorded; sorting off) |
+| home_drift_tolerance_steps | **not set** | drift checks run only in batches |
+| sort PASS / REJECT pulse, sort settle | **not set** | servo not driven |
+
+Measuring and recording the real values (H7) is described in
+[`docs/operation/COMMISSIONING_GUIDE.md`](../../docs/operation/COMMISSIONING_GUIDE.md).
+
+## Known limitations
+- 4096 steps per revolution is a nominal figure. Expect index error until
+  `steps_per_rev` is measured.
+- The firmware holds no servo PASS / REJECT positions. Automatic sorting needs
+  a commissioned profile applied by the host.
+- The bin destination is not sensor-confirmed: the route is commanded and the
+  exit is detected, nothing more.
+- Closing the COM port reboots the board. It comes back on the provisional
+  profile, unhomed.
+- RESUME, PURGE and CAL_RUN are not implemented. A stopped or faulted batch is
+  never resumed.
+- A fault reset checks the sensors only. It does not prove that a jam has been
+  physically cleared.
 
 ## Flash (Arduino IDE)
 1. Espressif **esp32** board package, core 2.x or 3.x (both LEDC APIs are

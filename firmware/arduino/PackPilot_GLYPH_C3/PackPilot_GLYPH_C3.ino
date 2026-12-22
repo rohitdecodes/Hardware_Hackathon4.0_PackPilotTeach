@@ -9,7 +9,7 @@
 // entry if installed), USB CDC On Boot: Enabled, upload over the USB-C port.
 //
 // SAFETY: motor, servo and feeler-divert outputs are enabled under the hardware
-// team's H6 approval (board_config.hpp, docs/operation/H6_APPROVAL.md). The
+// team's H6 approval (reference H6-HWTEAM-2026-12-19, board_config.hpp). The
 // board boots with the PROVISIONAL T1 defaults (src/packpilot/provisional_profile.hpp)
 // for supervised HOME / JOG only; batches need a profile applied by the host.
 // Every fault, stop and link loss still de-energises the coils and the servo.

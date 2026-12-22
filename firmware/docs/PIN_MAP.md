@@ -21,7 +21,8 @@ Active levels: the firmware boots with T1's provisional active-LOW for all four
 inputs (`provisional_profile.hpp`). The measured levels are recorded in H7 and
 sent in the profile (`*_active_level` = `LOW`/`HIGH`).
 
-H6 approval (`docs/operation/H6_APPROVAL.md`) covers these outputs. Still to
+The H6 approval (reference `H6-HWTEAM-2026-12-19`, gates in
+[`FIRMWARE_BUILD.md`](FIRMWARE_BUILD.md#configuration-as-shipped)) covers these outputs. Still to
 observe and record at H7, during the first supervised motion:
 - which way the wheel turns for "CW" (the IN1→IN4 sequence);
 - that indexing is free of missed steps.
